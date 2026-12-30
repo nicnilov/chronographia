@@ -1,0 +1,91 @@
+# Chronographia
+
+A browser library that shows the history of how something developed (aircraft, photography, ...) as an interactive horizontal timeline. It is for historical data only, not general time-based visualisation.
+
+## Language
+
+### Content
+
+**Item**:
+One entry in the history being shown, such as an aircraft model or a camera, displayed with an image, a title and a short description.
+_Avoid_: Event, node, entry, article
+
+**Relation**:
+A link from one **Item** to another whose kind (such as variant-of or influenced) says how they are connected and what its direction means, regardless of which **Item** came first in time. Some kinds, such as competitor, are symmetric and have no direction.
+_Avoid_: Link, edge, connection, dependency
+
+**Milestone**:
+A named **Historical Date** in an **Item**'s history, such as first-flight for an aircraft or peak for a photographic style. The names are chosen by whoever supplies the data, not by the library.
+_Avoid_: Event, date, phase
+
+**Placement Milestone**:
+The **Milestone** that decides where an **Item** sits on the **Timeline**: the first one the **Item** has from an ordered list of names configured on the **Timeline**.
+_Avoid_: Anchor date, key date
+
+**Span**:
+The stretch of time between two of an **Item**'s **Milestones** that the **Timeline** is configured to draw as a bar, such as a service period.
+_Avoid_: Range, duration, interval
+
+**Historical Date**:
+A point in time together with how precisely it is known (century, decade, year, month or day), optionally marked as uncertain, either as approximate ("c. 1953") or as lying between two bounds.
+_Avoid_: Timestamp, date
+
+**Lineage**:
+A **Lineage Root** together with the **Items** reachable from it through **Lineage Relations**, such as the MiG-21 and its dozens of versions. **Lineages** form a graph, not necessarily a tree, and one **Item** can belong to more than one.
+_Avoid_: Family, group, branch, tree
+
+**Lineage Relation**:
+A **Relation** whose kind the **Timeline** is configured to treat as defining **Lineages**, such as variant-of for aircraft or student-of for photographers.
+_Avoid_: Parent link, hierarchy
+
+**Lineage Root**:
+An **Item** that appears on the **Main View** and stands for its **Lineage** there, such as the MiG-21. Every **Item** is a **Lineage Root** unless its data says it is only a member of another **Lineage**. A **Lineage** never extends past another **Lineage Root**, so the Seafire is a root of its own **Lineage** and also a single member of the Spitfire's.
+_Avoid_: Parent, base model
+
+**Tag**:
+A label an **Item** carries to classify it, such as the photographic style pictorialism, without linking it to another **Item**.
+_Avoid_: Category, style, attribute
+
+### Views
+
+**Timeline**:
+The interactive component that shows one or more **Threads** stacked vertically along a shared, zoomable time axis, with **Relations** drawn within and between them.
+_Avoid_: Chart, visualisation
+
+**Thread**:
+A horizontal band of the **Timeline** showing one selection of **Items**, such as the **Main View**, one **Lineage**, or every **Item** with a given **Tag**.
+_Avoid_: Lane, row, track, group, swimlane
+
+**Main View**:
+The **Thread** showing the whole history across makers, where each **Lineage** appears once as its **Lineage Root**.
+_Avoid_: Overview, home view
+
+**Lineage View**:
+A **Thread** showing a single **Lineage**: its **Lineage Root** together with all its members. It can be opened as its own **Timeline** or expanded below the **Main View**.
+_Avoid_: Detail view, family view
+
+**Cluster**:
+A marker that stands in for several **Items** that are too close together in time to show separately at the current zoom.
+_Avoid_: Group, bundle, stack
+
+**Gap**:
+A stretch of a **Thread** whose **Items** have not been loaded yet, drawn as a placeholder until they arrive.
+_Avoid_: Hole, missing data, loading area
+
+**Lifted Relation**:
+A **Relation** drawn to the visible **Lineage Root** of an **Item** that is hidden inside a collapsed **Lineage**, shown muted and labelled with the hidden **Item**, such as MiG-21 to F-4 "via F-4E".
+_Avoid_: Proxy relation, rolled-up link
+
+**Card**:
+The popup showing an **Item** with its **Item Details**, opened by clicking the **Item** on the **Timeline**.
+_Avoid_: Modal, details panel
+
+### Data
+
+**Data Source**:
+What the host page provides to answer the **Timeline**'s requests for the **Items** and **Relations** of a **Thread** within a stretch of time, and for **Item Details**.
+_Avoid_: Backend, API, provider, store
+
+**Item Details**:
+The extended content of an **Item**, such as its long description and extra images, fetched only when its **Card** opens.
+_Avoid_: Full item, extended data
