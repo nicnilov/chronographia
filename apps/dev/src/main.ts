@@ -14,12 +14,17 @@ function apiUrl(path: string): string {
   return latency === null ? `/api${path}` : `/api${path}?latency=${encodeURIComponent(latency)}`;
 }
 
+async function getJson<T>(path: string): Promise<T> {
+  const response = await fetch(apiUrl(path));
+  if (!response.ok) throw new Error(`GET ${path} failed with ${response.status}`);
+  return (await response.json()) as T;
+}
+
 const unreachable = "unreachable (start it with `pnpm dev:server`)";
 
 const statusElement = requireElement("dev-server-status");
-fetch(apiUrl("/health"))
-  .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
-  .then((body: { status: string }) => {
+getJson<{ status: string }>("/health")
+  .then((body) => {
     statusElement.textContent = body.status;
   })
   .catch(() => {
@@ -35,9 +40,8 @@ function describeMilestones(item: Item): string {
 const itemsStatusElement = requireElement("items-status");
 const itemsElement = requireElement("items");
 const startedAt = performance.now();
-fetch(apiUrl("/items"))
-  .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
-  .then((body: { items: Item[] }) => {
+getJson<{ items: Item[] }>("/items")
+  .then((body) => {
     const elapsedMs = Math.round(performance.now() - startedAt);
     itemsStatusElement.textContent = `Loaded ${body.items.length} Items in ${elapsedMs} ms.`;
     itemsElement.replaceChildren(
