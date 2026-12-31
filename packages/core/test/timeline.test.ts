@@ -201,7 +201,10 @@ describe("Timeline Items", () => {
     });
     await settle();
 
-    expect(renderedItems().map((element) => element.dataset.itemId)).toEqual(["spitfire", "miles-m52"]);
+    expect(renderedItems().map((element) => element.dataset.itemId)).toEqual([
+      "spitfire",
+      "miles-m52",
+    ]);
   });
 
   it("does not render an Item whose Placement Milestone date cannot be read", async () => {
