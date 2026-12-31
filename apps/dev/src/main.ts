@@ -1,4 +1,5 @@
 import { createTimeline, type DataSource } from "@chronographia/core";
+// Relative imports use ".ts": Vite bundles these files directly (bundler resolution), with no tsc emit.
 import { createDevServerDataSource } from "./dev-server-data-source.ts";
 
 function requireElement(id: string): HTMLElement {
