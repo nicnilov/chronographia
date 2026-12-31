@@ -45,9 +45,9 @@ The dev page reaches the dev server through the `/api` proxy in `apps/dev/vite.c
 
 ## Placing Items
 
-`createTimeline` takes `placementMilestones`, an ordered list of Milestone names chosen by the data author. Each Item is placed at the first of those Milestones it has. With `["development-start", "first-flight"]`, an aircraft is placed at its development start, or at its first flight when its development start is unknown.
+`createTimeline` takes `placementMilestones`, an ordered list of Milestone names chosen by the data author. Each Item is placed at the first of those Milestones it has. For example, with `["development-start", "first-flight"]` an aircraft is placed at its development start, or at its first flight when it has no development start.
 
-An Item with none of the listed Milestones, or whose Placement Milestone date can't be read, is not drawn. The rest of the Timeline is drawn as usual.
+An Item with none of the listed Milestones is not drawn. Nor is an Item whose first listed Milestone has a date that can't be read: there is no fallback to a later Milestone in the list, even one with a readable date. The rest of the Timeline is drawn as usual.
 
 ## Publishing
 
