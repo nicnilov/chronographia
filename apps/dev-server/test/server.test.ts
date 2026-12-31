@@ -1,23 +1,33 @@
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Item } from "@chronographia/core";
-import { createDevServer } from "../src/server.ts";
+import { createDevServer, type DevServerOptions } from "../src/server.ts";
+
+let server: ReturnType<typeof createDevServer> | undefined;
+
+/** Starts a dev server on a free port and returns its base URL; it is closed after each test. */
+async function start(options?: DevServerOptions): Promise<string> {
+  const started = createDevServer(options);
+  server = started;
+  await new Promise<void>((resolve) => started.listen(0, "127.0.0.1", resolve));
+  const { port } = started.address() as AddressInfo;
+  return `http://127.0.0.1:${port}`;
+}
+
+afterEach(async () => {
+  const started = server;
+  server = undefined;
+  if (!started) return;
+  await new Promise<void>((resolve, reject) =>
+    started.close((error) => (error ? reject(error) : resolve())),
+  );
+});
 
 describe("dev server", () => {
-  let server: ReturnType<typeof createDevServer>;
   let baseUrl: string;
 
   beforeEach(async () => {
-    server = createDevServer();
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const { port } = server.address() as AddressInfo;
-    baseUrl = `http://127.0.0.1:${port}`;
-  });
-
-  afterEach(async () => {
-    await new Promise<void>((resolve, reject) =>
-      server.close((error) => (error ? reject(error) : resolve())),
-    );
+    baseUrl = await start();
   });
 
   it("answers a health check with JSON", async () => {
@@ -51,14 +61,6 @@ describe("dev server", () => {
 
 describe("dev server latency", () => {
   const latencyMs = 60;
-  let server: ReturnType<typeof createDevServer>;
-
-  async function start(options?: Parameters<typeof createDevServer>[0]): Promise<string> {
-    server = createDevServer(options);
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const { port } = server.address() as AddressInfo;
-    return `http://127.0.0.1:${port}`;
-  }
 
   async function timeRequest(url: string): Promise<number> {
     const startedAt = performance.now();
@@ -66,12 +68,6 @@ describe("dev server latency", () => {
     await response.json();
     return performance.now() - startedAt;
   }
-
-  afterEach(async () => {
-    await new Promise<void>((resolve, reject) =>
-      server.close((error) => (error ? reject(error) : resolve())),
-    );
-  });
 
   it("delays responses by the configured latency", async () => {
     const baseUrl = await start({ latencyMs });
