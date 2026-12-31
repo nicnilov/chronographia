@@ -1,0 +1,9 @@
+# Git hooks, installed by `pnpm install` (the root `prepare` script).
+# Skip once with `git commit --no-verify`.
+pre-commit:
+  commands:
+    biome:
+      # Formats and lints only the staged files, then re-stages what it fixed.
+      # Lefthook runs this from the repo root wherever `git commit` is run.
+      run: pnpm exec biome check --write --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+      stage_fixed: true
