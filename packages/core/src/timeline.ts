@@ -8,7 +8,7 @@ export interface TimelineOptions {
   readonly dataSource: DataSource;
   /**
    * Milestone names in order of preference. An Item is placed at the first of these
-   * Milestones; for now only the first name is used.
+   * Milestones it has; an Item with none of them is not drawn.
    */
   readonly placementMilestones: readonly string[];
   /** The stretch of time shown. Fixed for now. */
@@ -92,9 +92,11 @@ export function createTimeline(options: TimelineOptions): Timeline {
   root.append(thread);
 
   function renderItem(item: Item): HTMLElement | undefined {
-    const name = placementMilestones[0];
-    const placement = name === undefined ? undefined : item.milestones[name];
-    if (!placement) return undefined;
+    // The first listed Milestone the Item has places it. An Item with none of them has no
+    // place on the Timeline, so it is left out; the other Items are drawn as usual.
+    const name = placementMilestones.find((candidate) => Object.hasOwn(item.milestones, candidate));
+    if (name === undefined) return undefined;
+    const placement = item.milestones[name]!;
     // An Item whose date cannot be read has no place on the Timeline, so it is left out.
     const placementMs = Date.parse(placement.date);
     if (!Number.isFinite(placementMs)) return undefined;
