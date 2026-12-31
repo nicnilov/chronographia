@@ -9,9 +9,12 @@
         font-family: system-ui, sans-serif;
         margin: 1rem 2rem;
       }
-      #timeline {
-        /* Room for the Items that hang off the right edge. */
-        padding-right: 6rem;
+      .chronographia-timeline {
+        cursor: grab;
+        user-select: none;
+      }
+      .chronographia-timeline:active {
+        cursor: grabbing;
       }
       .chronographia-axis {
         height: 1.5rem;
@@ -58,6 +61,7 @@
       Add <code>?latency=1500</code> to this page's URL to delay the dev server's responses (in
       milliseconds).
     </p>
+    <p>Drag the Timeline sideways to pan it.</p>
     <p id="items-status">Loading Items...</p>
     <div id="timeline"></div>
     <script type="module" src="/src/main.ts"></script>
