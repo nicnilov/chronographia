@@ -53,6 +53,9 @@ function item(fields: { readonly id: string; readonly milestones: Milestones }):
   };
 }
 
+/** First flown 1936-03-05, which is 2255 days after the default range starts. */
+const spitfire = item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } });
+
 // 1930-01-01 to 1950-01-01 UTC spans 7305 days, so one day is 100 / 7305 percent.
 const visibleRange = {
   start: new Date("1930-01-01T00:00:00Z"),
@@ -113,7 +116,7 @@ describe("Timeline Items", () => {
 
     fake.lastRequest().respond({
       items: [
-        item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } }),
+        spitfire,
         item({ id: "hurricane", milestones: { "first-flight": { date: "1940-01-01" } } }),
       ],
     });
@@ -132,7 +135,7 @@ describe("Timeline Items", () => {
     mount(fake.dataSource);
 
     fake.lastRequest().respond({
-      items: [item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } })],
+      items: [spitfire],
     });
     await settle();
 
@@ -194,7 +197,7 @@ describe("Timeline Items", () => {
 
     fake.lastRequest().respond({
       items: [
-        item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } }),
+        spitfire,
         item({ id: "mig-21bis", milestones: { "service-entry": { date: "1940-01-01" } } }),
         item({ id: "miles-m52", milestones: { "development-start": { date: "1940-01-01" } } }),
       ],
@@ -213,7 +216,7 @@ describe("Timeline Items", () => {
 
     fake.lastRequest().respond({
       items: [
-        item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } }),
+        spitfire,
         item({ id: "mystery", milestones: { "first-flight": { date: "1938-13-45" } } }),
       ],
     });
@@ -228,7 +231,7 @@ describe("Timeline Items", () => {
 
     fake.lastRequest().respond({
       items: [
-        item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } }),
+        spitfire,
         item({
           id: "mystery",
           milestones: {
@@ -313,7 +316,7 @@ describe("Destroying a Timeline", () => {
     const fake = scriptedDataSource();
     const mounted = mount(fake.dataSource);
     fake.lastRequest().respond({
-      items: [item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } })],
+      items: [spitfire],
     });
     await settle();
 
@@ -331,7 +334,7 @@ describe("Destroying a Timeline", () => {
     expect(pending.request.signal.aborted).toBe(true);
 
     pending.respond({
-      items: [item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } })],
+      items: [spitfire],
     });
     await settle();
 
@@ -396,12 +399,16 @@ describe("Panning by dragging", () => {
     target.dispatchEvent(pointer("pointerup", to.at(-1) ?? from));
   }
 
+  // Dragging left by 36.5 px pans by 365 days, to 1931-01-01 to 1951-01-01. The Spitfire's
+  // 1936-03-05 is then 2255 - 365 = 1890 days after the start.
+  const spitfireAfterPanningLeft = (1890 / 7305) * 100;
+
   async function mountWithSpitfire() {
     layOut();
     const fake = scriptedDataSource();
     mount(fake.dataSource);
     fake.lastRequest().respond({
-      items: [item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } })],
+      items: [spitfire],
     });
     await settle();
     return fake;
@@ -410,12 +417,9 @@ describe("Panning by dragging", () => {
   it("moves Items left when the viewer drags left, revealing later time", async () => {
     await mountWithSpitfire();
 
-    // 36.5 px is 365 days: the range becomes 1931-01-01 to 1951-01-01.
     drag(400, 363.5);
 
-    const [element] = renderedItems();
-    // The Spitfire's 1936-03-05 is 2255 - 365 = 1890 days after the new start.
-    expect(leftPercent(element)).toBeCloseTo((1890 / 7305) * 100, 6);
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo(spitfireAfterPanningLeft, 6);
   });
 
   function tickLabels(): (string | null)[] {
@@ -467,7 +471,7 @@ describe("Panning by dragging", () => {
     drag(400, 363.5);
     threadElement().dispatchEvent(pointer("pointermove", 0));
 
-    expect(leftPercent(renderedItems()[0])).toBeCloseTo((1890 / 7305) * 100, 6);
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo(spitfireAfterPanningLeft, 6);
   });
 
   it("stops panning when the browser cancels the pointer", async () => {
@@ -478,7 +482,7 @@ describe("Panning by dragging", () => {
     threadElement().dispatchEvent(pointer("pointercancel", 363.5));
     threadElement().dispatchEvent(pointer("pointermove", 0));
 
-    expect(leftPercent(renderedItems()[0])).toBeCloseTo((1890 / 7305) * 100, 6);
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo(spitfireAfterPanningLeft, 6);
   });
 
   it("does not pan when dragging with a button other than the main one", async () => {
@@ -502,7 +506,7 @@ describe("Panning by dragging", () => {
     target.dispatchEvent(pointer("pointermove", 363.5));
     target.dispatchEvent(pointer("pointerup", 363.5));
 
-    expect(leftPercent(renderedItems()[0])).toBeCloseTo((1890 / 7305) * 100, 6);
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo(spitfireAfterPanningLeft, 6);
   });
 
   it("places Items that arrive after a pan within the panned range", async () => {
@@ -512,10 +516,10 @@ describe("Panning by dragging", () => {
 
     drag(400, 363.5);
     fake.lastRequest().respond({
-      items: [item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } })],
+      items: [spitfire],
     });
     await settle();
 
-    expect(leftPercent(renderedItems()[0])).toBeCloseTo((1890 / 7305) * 100, 6);
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo(spitfireAfterPanningLeft, 6);
   });
 });
