@@ -48,3 +48,34 @@ describe("dev server", () => {
     expect(items.some((item) => !("development-start" in item.milestones))).toBe(true);
   });
 });
+
+describe("dev server latency", () => {
+  const latencyMs = 60;
+  let server: ReturnType<typeof createDevServer>;
+
+  async function start(options?: Parameters<typeof createDevServer>[0]): Promise<string> {
+    server = createDevServer(options);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    return `http://127.0.0.1:${port}`;
+  }
+
+  async function timeRequest(url: string): Promise<number> {
+    const startedAt = performance.now();
+    const response = await fetch(url);
+    await response.json();
+    return performance.now() - startedAt;
+  }
+
+  afterEach(async () => {
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  });
+
+  it("delays responses by the configured latency", async () => {
+    const baseUrl = await start({ latencyMs });
+
+    expect(await timeRequest(`${baseUrl}/items`)).toBeGreaterThanOrEqual(latencyMs);
+  });
+});
