@@ -100,6 +100,20 @@ function leftPercent(element: HTMLElement | undefined): number {
   return Number(match[1]);
 }
 
+/** A primary, main-button pointer event at the given horizontal position. */
+function pointer(type: string, clientX: number, fields: PointerEventInit = {}) {
+  return new PointerEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    pointerId: 1,
+    isPrimary: true,
+    button: 0,
+    clientX,
+    clientY: 100,
+    ...fields,
+  });
+}
+
 afterEach(() => {
   timeline?.destroy();
   timeline = undefined;
@@ -245,6 +259,21 @@ describe("Timeline Items", () => {
       items: [
         spitfire,
         item({ id: "mystery", milestones: { "first-flight": { date: "1938-13-45" } } }),
+      ],
+    });
+    await settle();
+
+    expect(renderedItems().map((element) => element.dataset.itemId)).toEqual(["spitfire"]);
+  });
+
+  it("does not render an Item whose Placement Milestone is a date-time rather than a calendar date", async () => {
+    const fake = scriptedDataSource();
+    mount(fake.dataSource);
+
+    fake.lastRequest().respond({
+      items: [
+        spitfire,
+        item({ id: "timed", milestones: { "first-flight": { date: "1938-06-01T12:00:00Z" } } }),
       ],
     });
     await settle();
@@ -425,19 +454,6 @@ describe("Panning by dragging", () => {
     vi.restoreAllMocks();
   });
 
-  function pointer(type: string, clientX: number, fields: PointerEventInit = {}) {
-    return new PointerEvent(type, {
-      bubbles: true,
-      cancelable: true,
-      pointerId: 1,
-      isPrimary: true,
-      button: 0,
-      clientX,
-      clientY: 100,
-      ...fields,
-    });
-  }
-
   function threadElement(): HTMLElement {
     const element = container.querySelector<HTMLElement>(".chronographia-thread");
     if (!element) throw new Error("No Thread rendered");
@@ -502,7 +518,7 @@ describe("Panning by dragging", () => {
   it("moves Items right when the viewer drags right, following the pointer through the drag", async () => {
     await mountWithSpitfire();
 
-    // Each move is measured from where the drag started: the last one, 73 px right, is 730 days.
+    // The moves add up to 73 px right of where the drag started, which is 730 days.
     drag(100, 110, 150, 173);
 
     const [element] = renderedItems();
@@ -712,7 +728,39 @@ describe("Zooming with the wheel", () => {
     expect(wheel(225.5, -100).defaultPrevented).toBe(true);
   });
 
-  it("zooms using the Items already loaded, without asking the Data Source again", async () => {
+  it("keeps the page from scrolling when the wheel turns at a zoom bound", async () => {
+    await mountWithItems({ zoomBounds: { minDurationMs: day, maxDurationMs: 7305 * day } });
+
+    expect(wheel(225.5, 100).defaultPrevented).toBe(true);
+    expect(leftOf("spitfire")).toBeCloseTo(spitfireLeft, 6);
+  });
+
+  it("leaves a sideways scroll to the page", async () => {
+    await mountWithItems();
+
+    expect(wheel(225.5, 0, { deltaX: 50 }).defaultPrevented).toBe(false);
+    expect(leftOf("spitfire")).toBeCloseTo(spitfireLeft, 6);
+  });
+
+  it("keeps the time under the pointer in place when the wheel zooms mid-drag", async () => {
+    await mountWithItems();
+    const thread = container.querySelector(".chronographia-thread");
+    if (!thread) throw new Error("No Thread rendered");
+
+    thread.dispatchEvent(pointer("pointerdown", 225.5));
+    // Zooms in to 0.8 of 7305 days, 5844 days, around the Spitfire under the pointer.
+    wheel(225.5, -100);
+    thread.dispatchEvent(pointer("pointermove", 262));
+    thread.dispatchEvent(pointer("pointerup", 262));
+
+    // The Spitfire follows the pointer to 262 px, and the Hurricane stays 1397 of the
+    // zoomed 5844 days to its right.
+    const spitfireAfterDrag = (262 / widthPx) * 100;
+    expect(leftOf("spitfire")).toBeCloseTo(spitfireAfterDrag, 6);
+    expect(leftOf("hurricane")).toBeCloseTo(spitfireAfterDrag + (1397 / 5844) * 100, 6);
+  });
+
+  it("zooms the Items already loaded, as nothing loads Gaps yet", async () => {
     const fake = await mountWithItems();
 
     wheel(225.5, -100);

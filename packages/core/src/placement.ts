@@ -47,19 +47,19 @@ function placeItem(
   return { element, placementMs };
 }
 
-/** A Thread's band of placed Items. */
-export interface ItemPlacement {
+/** A Thread's band, holding its drawn Items at their places in time. */
+export interface ThreadBand {
   readonly element: HTMLElement;
   /** Replaces the drawn Items with these, placed across the visible range. */
-  show(items: readonly Item[], range: VisibleRange): void;
+  drawItems(items: readonly Item[], range: VisibleRange): void;
   /** Moves the drawn Items to where they sit across the visible range. */
   position(range: VisibleRange): void;
 }
 
-export function createItemPlacement(
+export function createThreadBand(
   placementMilestones: readonly string[],
   timeModel: TimeModel,
-): ItemPlacement {
+): ThreadBand {
   const element = document.createElement("div");
   element.className = "chronographia-thread";
   element.style.position = "relative";
@@ -73,7 +73,7 @@ export function createItemPlacement(
 
   return {
     element,
-    show(items, range) {
+    drawItems(items, range) {
       placedItems = items.flatMap((item) => placeItem(item, placementMilestones, timeModel) ?? []);
       position(range);
       element.replaceChildren(...placedItems.map((placed) => placed.element));

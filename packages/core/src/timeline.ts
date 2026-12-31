@@ -1,7 +1,7 @@
 import { createAxis } from "./axis.js";
 import type { DataSource, TimeRange } from "./data-source.js";
 import { panByDragging, zoomByWheel } from "./interaction.js";
-import { createItemPlacement } from "./placement.js";
+import { createThreadBand } from "./placement.js";
 import { calendarTimeModel } from "./time-model.js";
 import type { VisibleRange, ZoomBounds } from "./visible-range.js";
 
@@ -65,27 +65,28 @@ export function createTimeline(options: TimelineOptions): Timeline {
   root.append(axis.element);
   axis.render(range);
 
-  const items = createItemPlacement(placementMilestones, timeModel);
-  root.append(items.element);
+  const thread = createThreadBand(placementMilestones, timeModel);
+  root.append(thread.element);
 
-  function show(newRange: VisibleRange): void {
+  /** Moves the axis and the drawn Items to a new visible range. */
+  function moveTo(newRange: VisibleRange): void {
     range = newRange;
     axis.render(range);
-    items.position(range);
+    thread.position(range);
   }
 
   panByDragging(root, {
     visibleRange: () => range,
-    panTo: (startMs) => show({ ...range, startMs }),
+    panTo: (startMs) => moveTo({ ...range, startMs }),
   });
-  zoomByWheel(root, { visibleRange: () => range, zoomBounds, zoomTo: show });
+  zoomByWheel(root, zoomBounds, { visibleRange: () => range, zoomTo: moveTo });
 
   const controller = new AbortController();
   const { signal } = controller;
   void dataSource.loadThread({ thread: { kind: "main-view" }, window: visibleRange, signal }).then(
     (response) => {
       if (signal.aborted) return;
-      items.show(response.items, range);
+      thread.drawItems(response.items, range);
     },
     (error: unknown) => {
       // Once the Timeline has given up on a request, how it ends no longer matters. Other

@@ -1,8 +1,15 @@
 import type { VisibleRange, ZoomBounds } from "./visible-range.js";
 
+/** `root`'s layout box, or undefined while it has no width to map time across. */
+function measure(root: HTMLElement): DOMRect | undefined {
+  const box = root.getBoundingClientRect();
+  return box.width > 0 ? box : undefined;
+}
+
 /**
  * Lets the viewer pan by dragging across `root` with the main button: the time under the
- * pointer when the drag starts stays under it. Each move reports the visible range's new start.
+ * pointer stays under it, even when the wheel zooms mid-drag. Each move reports the visible
+ * range's new start.
  */
 export function panByDragging(
   root: HTMLElement,
@@ -11,30 +18,28 @@ export function panByDragging(
   let drag:
     | {
         readonly pointerId: number;
-        readonly clientX: number;
-        readonly rangeAtPointerDown: VisibleRange;
+        /** Where the pointer was at the last move, or at pointerdown before any move. */
+        lastClientX: number;
         readonly widthPx: number;
       }
     | undefined;
   root.addEventListener("pointerdown", (event) => {
     if (drag || !event.isPrimary || event.button !== 0) return;
-    // Measured once per drag, so a move does not force a layout.
-    const widthPx = root.getBoundingClientRect().width;
-    if (widthPx <= 0) return;
-    drag = {
-      pointerId: event.pointerId,
-      clientX: event.clientX,
-      rangeAtPointerDown: timeline.visibleRange(),
-      widthPx,
-    };
+    // Measured once per drag, so the drag keeps its scale and a move does not force a layout.
+    const box = measure(root);
+    if (!box) return;
+    drag = { pointerId: event.pointerId, lastClientX: event.clientX, widthPx: box.width };
     // Keeps the drag going when the pointer leaves the Timeline, and stops text selection.
     root.setPointerCapture(event.pointerId);
     event.preventDefault();
   });
   root.addEventListener("pointermove", (event) => {
     if (event.pointerId !== drag?.pointerId) return;
-    const { startMs, durationMs } = drag.rangeAtPointerDown;
-    timeline.panTo(startMs - ((event.clientX - drag.clientX) * durationMs) / drag.widthPx);
+    // Each move pans from the range as it is now, so a zoom since the last move is kept.
+    const { startMs, durationMs } = timeline.visibleRange();
+    const movedPx = event.clientX - drag.lastClientX;
+    drag.lastClientX = event.clientX;
+    timeline.panTo(startMs - (movedPx * durationMs) / drag.widthPx);
   });
   function endDrag(event: PointerEvent): void {
     if (event.pointerId === drag?.pointerId) drag = undefined;
@@ -53,22 +58,22 @@ export function panByDragging(
  */
 export function zoomByWheel(
   root: HTMLElement,
-  timeline: {
-    visibleRange(): VisibleRange;
-    readonly zoomBounds: ZoomBounds;
-    zoomTo(range: VisibleRange): void;
-  },
+  zoomBounds: ZoomBounds,
+  timeline: { visibleRange(): VisibleRange; zoomTo(range: VisibleRange): void },
 ): void {
-  const { minDurationMs, maxDurationMs } = timeline.zoomBounds;
+  const { minDurationMs, maxDurationMs } = zoomBounds;
   root.addEventListener(
     "wheel",
     (event) => {
-      const bounds = root.getBoundingClientRect();
-      if (bounds.width <= 0) return;
-      // The page would otherwise scroll as well.
+      // A sideways scroll does not zoom, so the page keeps it.
+      if (event.deltaY === 0) return;
+      // Measured on every turn: unlike a drag, a wheel gesture has no start to measure at.
+      const box = measure(root);
+      if (!box) return;
+      // The page would otherwise scroll as well, even when zooming has stopped at a bound.
       event.preventDefault();
       const { startMs, durationMs } = timeline.visibleRange();
-      const pointerFraction = (event.clientX - bounds.left) / bounds.width;
+      const pointerFraction = (event.clientX - box.left) / box.width;
       const pointerMs = startMs + pointerFraction * durationMs;
       const newDurationMs = Math.min(
         maxDurationMs,

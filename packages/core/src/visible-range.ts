@@ -4,7 +4,10 @@ export interface VisibleRange {
   readonly durationMs: number;
 }
 
-/** The shortest and longest stretch of time a Timeline can be zoomed to, in milliseconds. */
+/**
+ * The shortest and longest stretch of time a Timeline can be zoomed to, in the calendar Time
+ * Model's milliseconds (as JS Date counts them), the only Time Model so far.
+ */
 export interface ZoomBounds {
   readonly minDurationMs: number;
   readonly maxDurationMs: number;
