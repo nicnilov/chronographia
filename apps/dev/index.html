@@ -4,6 +4,52 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Chronographia dev page</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 1rem 2rem;
+      }
+      #timeline {
+        /* Room for the Items that hang off the right edge. */
+        padding-right: 6rem;
+      }
+      .chronographia-axis {
+        height: 1.5rem;
+        border-bottom: 1px solid #888;
+        font-size: 0.7rem;
+        color: #555;
+      }
+      .chronographia-axis-tick {
+        bottom: 0;
+        height: 100%;
+        padding-left: 2px;
+        border-left: 1px solid #bbb;
+      }
+      .chronographia-thread {
+        height: 26rem;
+      }
+      .chronographia-item {
+        width: 6rem;
+        border-left: 2px solid #2a5db0;
+        padding-left: 2px;
+        font-size: 0.7rem;
+        background: rgb(255 255 255 / 0.85);
+      }
+      /* A stand-in until automatic stacking (#13): spread Items over rows so they can be read. */
+      .chronographia-item:nth-child(4n + 1) { top: 0.5rem; }
+      .chronographia-item:nth-child(4n + 2) { top: 6.75rem; }
+      .chronographia-item:nth-child(4n + 3) { top: 13rem; }
+      .chronographia-item:nth-child(4n + 4) { top: 19.25rem; }
+      .chronographia-item-image {
+        display: block;
+        width: 100%;
+        aspect-ratio: 16 / 10;
+        object-fit: cover;
+      }
+      .chronographia-item-title {
+        display: block;
+      }
+    </style>
   </head>
   <body>
     <h1>Chronographia dev page</h1>
@@ -12,10 +58,8 @@
       Add <code>?latency=1500</code> to this page's URL to delay the dev server's responses (in
       milliseconds).
     </p>
-    <div id="timeline"></div>
-    <h2>Items</h2>
     <p id="items-status">Loading Items...</p>
-    <ol id="items"></ol>
+    <div id="timeline"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
