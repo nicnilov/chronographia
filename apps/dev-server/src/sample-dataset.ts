@@ -62,7 +62,7 @@ export const sampleItems: readonly Item[] = [
     },
   },
   {
-    // Never flew, so only its development start can place it.
+    // Never flew, so it has a development start but no first flight.
     id: "miles-m52",
     title: "Miles M.52",
     imageUrl: placeholderImage("Miles M.52"),
@@ -103,8 +103,7 @@ export const sampleItems: readonly Item[] = [
     },
   },
   {
-    // Neither a development start nor a first flight is given, so the dev page's Placement
-    // Milestones cannot place it and it is not drawn.
+    // Has neither a development start nor a first flight.
     id: "mig-21bis",
     title: "MiG-21bis",
     imageUrl: placeholderImage("MiG-21bis"),

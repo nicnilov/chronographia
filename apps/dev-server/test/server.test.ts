@@ -55,33 +55,20 @@ describe("dev server", () => {
       title: "MiG-21",
       milestones: { "first-flight": { date: "1955-02-14" } },
     });
-    expect(items.some((item) => !("development-start" in item.milestones))).toBe(true);
   });
 
-  it("serves Items that exercise the Placement Milestone fallback", async () => {
+  it("serves Items with and without a development start and a first flight", async () => {
     const response = await fetch(`${baseUrl}/items`);
     const { items } = (await response.json()) as { items: Item[] };
-    const has = (item: Item, name: string) => name in item.milestones;
 
-    // Placed by development-start ahead of first-flight.
-    expect(items.some((item) => has(item, "development-start") && has(item, "first-flight"))).toBe(
-      true,
-    );
-    // Falls back to first-flight.
-    expect(items.some((item) => !has(item, "development-start") && has(item, "first-flight"))).toBe(
-      true,
-    );
-    // Never flew: placed by development-start alone.
-    expect(items.find((item) => item.id === "miles-m52")).toMatchObject({
-      milestones: { "development-start": { date: "1943-01-01" } },
-    });
-    expect(items.find((item) => item.id === "miles-m52")?.milestones).not.toHaveProperty(
-      "first-flight",
-    );
-    // Has neither, so it is not drawn.
-    expect(
-      items.some((item) => !has(item, "development-start") && !has(item, "first-flight")),
-    ).toBe(true);
+    const present = items.map((item) => ({
+      developmentStart: "development-start" in item.milestones,
+      firstFlight: "first-flight" in item.milestones,
+    }));
+    expect(present).toContainEqual({ developmentStart: true, firstFlight: true });
+    expect(present).toContainEqual({ developmentStart: false, firstFlight: true });
+    expect(present).toContainEqual({ developmentStart: true, firstFlight: false });
+    expect(present).toContainEqual({ developmentStart: false, firstFlight: false });
   });
 });
 
