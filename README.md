@@ -61,6 +61,8 @@ The dev page reaches the dev server through the `/api` proxy in `apps/dev/vite.c
 
 An Item with none of the listed Milestones is not drawn. Nor is an Item whose first listed Milestone has a date that can't be read: there is no fallback to a later Milestone in the list, even one with a readable date. The rest of the Timeline is drawn as usual.
 
+The no-fallback rule follows the spec's wording, "the first one an Item has decides where it sits", although its user stories 8–9 lean the other way ("so that Items without a known development start still appear"). The rule is to be revisited when Milestone dates become structured Historical Dates.
+
 `placementTime(item, placementMilestones)` from `@chronographia/core` applies these rules to one Item. A Data Source that answers windowed requests can use it to choose the Items within a window just as the Timeline places them. The dev server does: see `apps/dev-server/README.md`.
 
 ## Publishing
