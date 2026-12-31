@@ -25,11 +25,13 @@ curl "http://localhost:3001/items?from=1940-01-01&to=1945-01-01&placement=develo
 
 | Parameter | Meaning |
 | --- | --- |
-| `from` | Start of the window, an ISO 8601 date or date-time. Included. |
-| `to` | End of the window, an ISO 8601 date or date-time. Excluded. |
+| `from` | Start of the window, a date such as `1940-01-01`. Included. |
+| `to` | End of the window, a date such as `1945-01-01`. Excluded. |
 | `placement` | A Placement Milestone name. Repeat it once per name, in the Timeline's order of preference. At least one is required. |
 
-The response holds exactly the Items whose placement date falls within the window, from `from` up to but excluding `to`. There is no margin. Because the end is excluded, windows that meet end to start never return the same Item twice. A window whose `to` equals its `from` is empty.
+The response holds exactly the Items whose Placement Milestone falls within the window, from `from` up to but excluding `to`. There is no margin. Because the end is excluded, windows that meet end to start never return the same Item twice. A window whose `to` equals its `from` is empty.
+
+`from` and `to` are read with `Date.parse`, just as Milestone dates are, so a window and the Items in it agree. A date alone, such as `1940-01-01`, is midnight UTC. `Date.parse` also reads other forms, such as a date-time with no offset, which it takes as local time; use plain dates, as the sample dataset does.
 
 A request with only one of `from` and `to`, a date that can't be read, a `to` before `from`, or no `placement` gets `400` with `{ "error": "..." }`.
 

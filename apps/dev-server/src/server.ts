@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
-import { type Item, placementTime, type ThreadWindow } from "@chronographia/core";
+import { type Item, placementTime, type ThreadWindow, type TimeRange } from "@chronographia/core";
 // Relative imports use ".ts": Node runs these files directly via type stripping, with no compile step.
 import { sampleItems } from "./sample-dataset.ts";
 
@@ -10,6 +10,8 @@ export interface DevServerOptions {
    * A request's `latency` query parameter overrides it for that request.
    */
   latencyMs?: number;
+  /** The Items served, in dataset order. Defaults to the sample aviation dataset. */
+  items?: readonly Item[];
 }
 
 function sendJson(response: ServerResponse, status: number, body: unknown): void {
@@ -27,47 +29,63 @@ export function parseLatency(value: string | null | undefined): number | undefin
   return Number.isFinite(latencyMs) && latencyMs >= 0 ? latencyMs : undefined;
 }
 
-/** A request for the Items placed within a window, from `fromMs` up to but excluding `toMs`. */
+/** A request for the Items placed within a window. */
 interface WindowQuery {
-  readonly fromMs: number;
-  readonly toMs: number;
+  /** Included at its start, excluded at its end. */
+  readonly window: TimeRange;
   /** The Timeline's Placement Milestone list, in order of preference. */
   readonly placementMilestones: readonly string[];
 }
 
+/** Why a windowed query was rejected. */
+interface InvalidWindowQuery {
+  readonly error: string;
+}
+
+/** Reads a window bound the same way a Milestone's date is read, so both agree. */
+function parseBound(value: string): Date | undefined {
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? new Date(ms) : undefined;
+}
+
 /**
  * Reads a windowed query from `from`, `to` and repeated `placement` parameters. Returns
- * undefined when the request names no window, so all Items are served, and an error message
- * when the window or the Placement Milestone list is missing or invalid.
+ * undefined when the request names no window, so all Items are served, and an
+ * InvalidWindowQuery when the window or the Placement Milestone list is missing or invalid.
  */
-function parseWindowQuery(searchParams: URLSearchParams): WindowQuery | string | undefined {
+function parseWindowQuery(
+  searchParams: URLSearchParams,
+): WindowQuery | InvalidWindowQuery | undefined {
   const from = searchParams.get("from");
   const to = searchParams.get("to");
   if (from === null && to === null) return undefined;
-  if (from === null || to === null) return "a window needs both from and to";
-  const fromMs = Date.parse(from);
-  const toMs = Date.parse(to);
-  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) {
-    return "from and to must be ISO 8601 dates";
+  if (from === null || to === null) return { error: "a window needs both from and to" };
+  const start = parseBound(from);
+  const end = parseBound(to);
+  if (start === undefined || end === undefined) {
+    return { error: "from and to must be dates that can be read" };
   }
-  if (toMs < fromMs) return "from must not be after to";
+  if (end < start) return { error: "from must not be after to" };
   const placementMilestones = searchParams.getAll("placement");
   if (placementMilestones.length === 0) {
-    return "a window needs at least one placement Milestone name";
+    return { error: "a window needs at least one Placement Milestone name" };
   }
-  return { fromMs, toMs, placementMilestones };
+  return { window: { start, end }, placementMilestones };
 }
 
 /** The Items whose Placement Milestone falls within the window, in dataset order. */
-function itemsWithin({ fromMs, toMs, placementMilestones }: WindowQuery): Item[] {
-  return sampleItems.filter((item) => {
+function itemsWithin(items: readonly Item[], { window, placementMilestones }: WindowQuery): Item[] {
+  const startMs = window.start.getTime();
+  const endMs = window.end.getTime();
+  return items.filter((item) => {
     // Placed by the core package's own rules, so the server and the Timeline agree.
     const placementMs = placementTime(item, placementMilestones);
-    return placementMs !== undefined && placementMs >= fromMs && placementMs < toMs;
+    return placementMs !== undefined && placementMs >= startMs && placementMs < endMs;
   });
 }
 
 function route(
+  items: readonly Item[],
   request: IncomingMessage,
   response: ServerResponse,
   pathname: string,
@@ -80,13 +98,13 @@ function route(
 
   if (request.method === "GET" && pathname === "/items") {
     const query = parseWindowQuery(searchParams);
-    if (typeof query === "string") {
-      sendJson(response, 400, { error: query });
+    if (query !== undefined && "error" in query) {
+      sendJson(response, 400, { error: query.error });
       return;
     }
     // The body is exactly the ThreadWindow a Data Source answers with. Without a window, every
     // Item is served.
-    const body: ThreadWindow = { items: query === undefined ? sampleItems : itemsWithin(query) };
+    const body: ThreadWindow = { items: query === undefined ? items : itemsWithin(items, query) };
     sendJson(response, 200, body);
     return;
   }
@@ -96,12 +114,13 @@ function route(
 
 export function createDevServer(options: DevServerOptions = {}) {
   const latencyMs = options.latencyMs ?? 0;
+  const items = options.items ?? sampleItems;
 
   return createServer(async (request, response) => {
     const { pathname, searchParams } = new URL(request.url ?? "/", "http://localhost");
     const requestLatencyMs = parseLatency(searchParams.get("latency")) ?? latencyMs;
 
     if (requestLatencyMs > 0) await delay(requestLatencyMs);
-    route(request, response, pathname, searchParams);
+    route(items, request, response, pathname, searchParams);
   });
 }

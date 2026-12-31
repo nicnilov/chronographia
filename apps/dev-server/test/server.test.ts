@@ -74,6 +74,8 @@ describe("dev server", () => {
 
 describe("dev server latency", () => {
   const latencyMs = 60;
+  // Timers may fire a fraction of a millisecond early as measured by performance.now().
+  const toleranceMs = 2;
 
   async function timeRequest(url: string): Promise<number> {
     const startedAt = performance.now();
@@ -85,14 +87,14 @@ describe("dev server latency", () => {
   it("delays responses by the configured latency", async () => {
     const baseUrl = await start({ latencyMs });
 
-    expect(await timeRequest(`${baseUrl}/items`)).toBeGreaterThanOrEqual(latencyMs);
+    expect(await timeRequest(`${baseUrl}/items`)).toBeGreaterThanOrEqual(latencyMs - toleranceMs);
   });
 
   it("lets a latency query parameter override the configured latency", async () => {
     const baseUrl = await start();
 
     expect(await timeRequest(`${baseUrl}/items?latency=${latencyMs}`)).toBeGreaterThanOrEqual(
-      latencyMs,
+      latencyMs - toleranceMs,
     );
   });
 });
@@ -127,11 +129,14 @@ describe("dev server windowed queries", () => {
   });
 
   it("places each Item by the first Milestone it has from the Placement Milestone list", async () => {
-    // Listed first, the first flight places the Seafire in the window; the Miles M.52, which
-    // never flew, falls back to its development start, which is in the window too.
+    // The Hurricane and Bf 109 first flew in 1935 but were started in 1934, so the order of the
+    // list decides whether they are placed in 1935.
     expect(
-      await idsWithin("1940-01-01", "1945-01-01", ["first-flight", "development-start"]),
-    ).toEqual(["seafire", "miles-m52"]);
+      await idsWithin("1935-01-01", "1936-01-01", ["first-flight", "development-start"]),
+    ).toEqual(["hurricane", "bf-109"]);
+    expect(
+      await idsWithin("1935-01-01", "1936-01-01", ["development-start", "first-flight"]),
+    ).toEqual([]);
     // With only one name listed, an Item without that Milestone is placed nowhere.
     expect(await idsWithin("1940-01-01", "1945-01-01", ["first-flight"])).toEqual(["seafire"]);
     expect(await idsWithin("1940-01-01", "1945-01-01", ["development-start"])).toEqual([
@@ -176,5 +181,38 @@ describe("dev server windowed queries", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ error: expect.any(String) });
+  });
+});
+
+describe("dev server windowed queries over a given dataset", () => {
+  const items: Item[] = [
+    {
+      // Its first listed Milestone has a date that can't be read; its second is in the window.
+      id: "unreadable-first",
+      title: "Unreadable first",
+      imageUrl: "",
+      description: "",
+      milestones: { "first-flight": { date: "soon" }, "development-start": { date: "1941-01-01" } },
+    },
+    {
+      // It lacks the first listed Milestone, so it falls back to the second.
+      id: "missing-first",
+      title: "Missing first",
+      imageUrl: "",
+      description: "",
+      milestones: { "development-start": { date: "1941-01-01" } },
+    },
+  ];
+
+  it("places no Item whose first listed Milestone has an unreadable date", async () => {
+    const baseUrl = await start({ items });
+
+    const response = await fetch(
+      `${baseUrl}/items?from=1940-01-01&to=1945-01-01&placement=first-flight&placement=development-start`,
+    );
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { items: Item[] };
+    expect(body.items.map((item) => item.id)).toEqual(["missing-first"]);
   });
 });
