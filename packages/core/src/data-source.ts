@@ -1,4 +1,4 @@
-import type { Item } from "./item.js";
+import type { Item } from "./item.ts";
 
 /** A stretch of time on the Timeline, from `start` up to `end`. */
 export interface TimeRange {

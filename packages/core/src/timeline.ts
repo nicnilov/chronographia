@@ -1,5 +1,6 @@
-import type { DataSource, TimeRange } from "./data-source.js";
-import type { Item } from "./item.js";
+import type { DataSource, TimeRange } from "./data-source.ts";
+import type { Item } from "./item.ts";
+import { placementTime } from "./placement.ts";
 
 export interface TimelineOptions {
   /** The element the Timeline mounts into. */
@@ -171,16 +172,10 @@ export function createTimeline(options: TimelineOptions): Timeline {
   }
 
   function placeItem(item: Item): PlacedItem | undefined {
-    // The first listed Milestone the Item has places it. An Item with none of them has no
-    // place on the Timeline, so it is left out; the other Items are drawn as usual.
-    const placement = placementMilestones
-      .map((name) => (Object.hasOwn(item.milestones, name) ? item.milestones[name] : undefined))
-      .find((milestone) => milestone !== undefined);
-    if (placement === undefined) return undefined;
-    // If that Milestone's date cannot be read, the Item is left out too. There is no fallback
-    // to a later listed Milestone: only the first one the Item has decides where it sits.
-    const placementMs = Date.parse(placement.date);
-    if (!Number.isFinite(placementMs)) return undefined;
+    // An Item with no Placement Milestone, or one whose date cannot be read, has no place on
+    // the Timeline, so it is left out; the other Items are drawn as usual.
+    const placementMs = placementTime(item, placementMilestones);
+    if (placementMs === undefined) return undefined;
 
     const element = document.createElement("div");
     element.className = "chronographia-item";

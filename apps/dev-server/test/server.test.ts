@@ -96,3 +96,85 @@ describe("dev server latency", () => {
     );
   });
 });
+
+describe("dev server windowed queries", () => {
+  let baseUrl: string;
+
+  beforeEach(async () => {
+    baseUrl = await start();
+  });
+
+  /** GETs /items for a window with the given Placement Milestone list; returns the Item ids. */
+  async function idsWithin(
+    from: string,
+    to: string,
+    placementMilestones: readonly string[],
+  ): Promise<string[]> {
+    const query = new URLSearchParams({ from, to });
+    for (const name of placementMilestones) query.append("placement", name);
+    const response = await fetch(`${baseUrl}/items?${query}`);
+    expect(response.status).toBe(200);
+    const { items } = (await response.json()) as { items: Item[] };
+    return items.map((item) => item.id);
+  }
+
+  it("returns only the Items placed within the window", async () => {
+    // Seafire: no development start, first flight 1942-01-01. Miles M.52: development start
+    // 1943-01-01, never flew. Every other Item is placed before 1940 or after 1945.
+    expect(
+      await idsWithin("1940-01-01", "1945-01-01", ["development-start", "first-flight"]),
+    ).toEqual(["seafire", "miles-m52"]);
+  });
+
+  it("places each Item by the first Milestone it has from the Placement Milestone list", async () => {
+    // Listed first, the first flight places the Seafire in the window; the Miles M.52, which
+    // never flew, falls back to its development start, which is in the window too.
+    expect(
+      await idsWithin("1940-01-01", "1945-01-01", ["first-flight", "development-start"]),
+    ).toEqual(["seafire", "miles-m52"]);
+    // With only one name listed, an Item without that Milestone is placed nowhere.
+    expect(await idsWithin("1940-01-01", "1945-01-01", ["first-flight"])).toEqual(["seafire"]);
+    expect(await idsWithin("1940-01-01", "1945-01-01", ["development-start"])).toEqual([
+      "miles-m52",
+    ]);
+  });
+
+  it("does not fall back past the first Milestone an Item has", async () => {
+    // The Spitfire's development start (1934) places it, so its 1936 first flight, which is in
+    // this window, does not.
+    expect(
+      await idsWithin("1936-01-01", "1937-01-01", ["development-start", "first-flight"]),
+    ).toEqual([]);
+    expect(await idsWithin("1936-01-01", "1937-01-01", ["first-flight"])).toEqual(["spitfire"]);
+  });
+
+  it("includes an Item placed exactly at the window's start", async () => {
+    // The Spitfire, Hurricane and Bf 109 all have a development start of 1934-01-01.
+    expect(await idsWithin("1934-01-01", "1934-01-02", ["development-start"])).toEqual([
+      "spitfire",
+      "hurricane",
+      "bf-109",
+    ]);
+  });
+
+  it("excludes an Item placed exactly at the window's end", async () => {
+    expect(await idsWithin("1933-01-01", "1934-01-01", ["development-start"])).toEqual([]);
+  });
+
+  it("serves no Items for an empty window", async () => {
+    expect(await idsWithin("1934-01-01", "1934-01-01", ["development-start"])).toEqual([]);
+  });
+
+  it.each([
+    ["only a start", "from=1940-01-01&placement=first-flight"],
+    ["only an end", "to=1945-01-01&placement=first-flight"],
+    ["an unreadable start", "from=soon&to=1945-01-01&placement=first-flight"],
+    ["an end before its start", "from=1945-01-01&to=1940-01-01&placement=first-flight"],
+    ["no Placement Milestone list", "from=1940-01-01&to=1945-01-01"],
+  ])("rejects a window with %s", async (_, query) => {
+    const response = await fetch(`${baseUrl}/items?${query}`);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: expect.any(String) });
+  });
+});

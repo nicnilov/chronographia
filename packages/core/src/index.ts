@@ -1,11 +1,13 @@
-// Relative imports use ".js": core is compiled by tsc (nodenext), which resolves them to the .ts sources.
-export { createTimeline } from "./timeline.js";
-export type { Timeline, TimelineOptions } from "./timeline.js";
+// Relative imports use ".ts", so Node can run these sources directly through type stripping (as
+// the dev server does). tsc rewrites them to ".js" when it builds dist.
+export { createTimeline } from "./timeline.ts";
+export type { Timeline, TimelineOptions } from "./timeline.ts";
 export type {
   DataSource,
   ThreadRequest,
   ThreadSelection,
   ThreadWindow,
   TimeRange,
-} from "./data-source.js";
-export type { HistoricalDate, Item, Milestones } from "./item.js";
+} from "./data-source.ts";
+export { placementTime } from "./placement.ts";
+export type { HistoricalDate, Item, Milestones } from "./item.ts";
