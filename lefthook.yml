@@ -5,5 +5,5 @@ pre-commit:
     biome:
       # Formats and lints only the staged files, then re-stages what it fixed.
       # Lefthook runs this from the repo root wherever `git commit` is run.
-      run: pnpm exec biome check --write --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+      run: pnpm exec biome check --write --error-on-warnings --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
       stage_fixed: true

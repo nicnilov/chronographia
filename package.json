@@ -10,7 +10,7 @@
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
-    "lint": "biome lint",
+    "lint": "biome lint --error-on-warnings",
     "format": "biome format --write",
     "format:check": "biome format",
     "dev": "pnpm --filter @chronographia/dev dev",
