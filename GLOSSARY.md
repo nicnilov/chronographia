@@ -43,8 +43,8 @@ An **Item** that appears on the **Main View** and stands for its **Lineage** the
 _Avoid_: Parent, base model
 
 **Tag**:
-A label an **Item** carries to classify it, such as the photographic style pictorialism, without linking it to another **Item**.
-_Avoid_: Category, style, attribute
+A key and value an **Item** carries to classify it without linking it to another **Item**, such as manufacturer: Tupolev, role: civil or style: pictorialism. An **Item** can have several values for the same key.
+_Avoid_: Category, attribute, facet, label
 
 ### Views
 
@@ -53,15 +53,27 @@ The interactive component that shows one or more **Threads** stacked vertically 
 _Avoid_: Chart, visualisation
 
 **Thread**:
-A horizontal band of the **Timeline** showing one selection of **Items**, such as the **Main View**, one **Lineage**, or every **Item** with a given **Tag**.
+A horizontal band of the **Timeline** showing one selection of **Items** (the **Main View** or one **Lineage**), optionally narrowed by a **Filter** and divided into **Sections**.
 _Avoid_: Lane, row, track, group, swimlane
 
+**Section**:
+A labelled division of a **Thread** holding the **Items** that share one value of the **Tag** key the **Thread** is grouped by, such as one manufacturer. An **Item** with several values appears in each matching **Section**, and one with no value appears in an Unassigned **Section**.
+_Avoid_: Group, lane, row, category
+
+**Filter**:
+A condition on **Tags** that narrows which **Items** a **Thread** shows, such as role: civil.
+_Avoid_: Query, selection, view
+
+**Ghost**:
+A faint stand-in for an **Item** that a **Filter** excludes, drawn only as the far end of a **Relation** from a visible **Item**, such as the Tu-16 bomber when only civil aircraft are shown.
+_Avoid_: Placeholder, phantom, stub
+
 **Main View**:
-The **Thread** showing the whole history across makers, where each **Lineage** appears once as its **Lineage Root**.
+The **Thread** showing the whole history, where each **Lineage** appears once as its **Lineage Root**.
 _Avoid_: Overview, home view
 
 **Lineage View**:
-A **Thread** showing a single **Lineage**: its **Lineage Root** together with all its members. It can be opened as its own **Timeline** or expanded below the **Main View**.
+A **Thread** showing a single **Lineage**: its **Lineage Root** together with all its members. It can be opened as its own **Timeline** or expanded as a further **Thread** below the **Main View**.
 _Avoid_: Detail view, family view
 
 **Cluster**:
