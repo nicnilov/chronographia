@@ -1,5 +1,7 @@
 packages:
   - packages/*
   - apps/*
+# Lefthook's postinstall script stays off: the root `prepare` script runs
+# `lefthook install` instead.
 allowBuilds:
   lefthook: false
