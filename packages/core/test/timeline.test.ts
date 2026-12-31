@@ -164,6 +164,21 @@ describe("Timeline Items", () => {
     const [element] = renderedItems();
     expect(leftPercent(element!)).toBeCloseTo((3652 / 7305) * 100, 6);
   });
+
+  it("does not render an Item whose Placement Milestone date cannot be read", async () => {
+    const fake = scriptedDataSource();
+    mount(fake.dataSource);
+
+    fake.lastRequest().respond({
+      items: [
+        item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } }),
+        item({ id: "mystery", milestones: { "first-flight": { date: "1938-13-45" } } }),
+      ],
+    });
+    await settle();
+
+    expect(renderedItems().map((element) => element.dataset.itemId)).toEqual(["spitfire"]);
+  });
 });
 
 describe("Timeline axis", () => {

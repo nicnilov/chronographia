@@ -95,12 +95,15 @@ export function createTimeline(options: TimelineOptions): Timeline {
     const name = placementMilestones[0];
     const placement = name === undefined ? undefined : item.milestones[name];
     if (!placement) return undefined;
+    // An Item whose date cannot be read has no place on the Timeline, so it is left out.
+    const placementMs = Date.parse(placement.date);
+    if (!Number.isFinite(placementMs)) return undefined;
 
     const element = document.createElement("div");
     element.className = "chronographia-item";
     element.dataset.itemId = item.id;
     element.style.position = "absolute";
-    element.style.left = percentAt(Date.parse(placement.date));
+    element.style.left = percentAt(placementMs);
     element.append(...defaultItemContent(item));
     return element;
   }
