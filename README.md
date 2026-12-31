@@ -32,6 +32,18 @@ pnpm typecheck   # tsc in every package
 pnpm build       # core to ESM with type declarations in packages/core/dist, and the dev page bundle
 ```
 
+## Lint and format
+
+```sh
+pnpm lint          # Biome lint over every package, tests included; warnings fail too
+pnpm format        # Biome format, rewriting files in place
+pnpm format:check  # Biome format without writing; fails on unformatted files
+```
+
+[Biome](https://biomejs.dev) does both linting (its recommended rules) and formatting, configured once in `biome.json` at the root. It was chosen over ESLint with typescript-eslint and Prettier because it is one tool and does not depend on the `typescript` package: typescript-eslint supports TypeScript only up to 6.0 and needs TypeScript 6 installed next to 7 for typed linting. Lint runs with `--error-on-warnings`, so a warning fails `pnpm lint` and the hook just as an error does. Markdown is not formatted.
+
+`pnpm install` installs a [Lefthook](https://lefthook.dev) pre-commit hook (`lefthook.yml`) that runs Biome on the staged files only: it fixes formatting and safe lint issues and re-stages them, and blocks the commit on any lint error or warning left. Skip it with `git commit --no-verify`.
+
 ## Run the dev page and dev server
 
 Start each in its own terminal:

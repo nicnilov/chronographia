@@ -10,11 +10,17 @@
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
+    "lint": "biome lint --error-on-warnings",
+    "format": "biome format --write",
+    "format:check": "biome format",
     "dev": "pnpm --filter @chronographia/dev dev",
-    "dev:server": "pnpm --filter @chronographia/dev-server dev"
+    "dev:server": "pnpm --filter @chronographia/dev-server dev",
+    "prepare": "lefthook install"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.12",
     "@types/node": "^26.6.12",
+    "lefthook": "2.3.3",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }
