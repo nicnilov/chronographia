@@ -2,6 +2,7 @@ import { createAxis } from "./axis.js";
 import type { DataSource, TimeRange } from "./data-source.js";
 import { panByDragging } from "./interaction.js";
 import { createItemPlacement } from "./placement.js";
+import { calendarTimeModel } from "./time-model.js";
 import type { VisibleRange } from "./visible-range.js";
 
 export interface TimelineOptions {
@@ -25,9 +26,11 @@ export interface Timeline {
 
 export function createTimeline(options: TimelineOptions): Timeline {
   const { dataSource, placementMilestones, visibleRange } = options;
-  const initialStartMs = visibleRange.start.getTime();
-  const initialEndMs = visibleRange.end.getTime();
-  if (!Number.isFinite(initialStartMs) || !Number.isFinite(initialEndMs)) {
+  // The calendar model is the only Time Model so far.
+  const timeModel = calendarTimeModel;
+  const initialStartMs = timeModel.timeOfInstant(visibleRange.start);
+  const initialEndMs = timeModel.timeOfInstant(visibleRange.end);
+  if (initialStartMs === undefined || initialEndMs === undefined) {
     throw new RangeError("createTimeline: visibleRange start and end must be valid dates");
   }
   if (initialEndMs <= initialStartMs) {
@@ -43,11 +46,11 @@ export function createTimeline(options: TimelineOptions): Timeline {
   root.style.overflow = "hidden";
   options.container.append(root);
 
-  const axis = createAxis();
+  const axis = createAxis(timeModel);
   root.append(axis.element);
   axis.render(range);
 
-  const items = createItemPlacement(placementMilestones);
+  const items = createItemPlacement(placementMilestones, timeModel);
   root.append(items.element);
 
   panByDragging(root, {

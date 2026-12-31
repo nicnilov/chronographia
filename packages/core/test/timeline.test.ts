@@ -210,6 +210,24 @@ describe("Timeline Items", () => {
     ]);
   });
 
+  it("places an Item dated in the years 0 to 99 in that year, not in 1900 to 1999", async () => {
+    const fake = scriptedDataSource();
+    mount(fake.dataSource, {
+      visibleRange: {
+        start: new Date("0050-01-01T00:00:00Z"),
+        end: new Date("0052-01-01T00:00:00Z"),
+      },
+    });
+
+    fake.lastRequest().respond({
+      items: [item({ id: "aeolipile", milestones: { "first-flight": { date: "0050-07-01" } } })],
+    });
+    await settle();
+
+    // 0050-07-01 is 181 days into the 730-day range (50 and 51 are common years).
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo((181 / 730) * 100, 6);
+  });
+
   it("does not render an Item whose Placement Milestone date cannot be read", async () => {
     const fake = scriptedDataSource();
     mount(fake.dataSource);

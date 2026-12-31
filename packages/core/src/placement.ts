@@ -1,4 +1,5 @@
 import type { Item } from "./item.js";
+import type { TimeModel } from "./time-model.js";
 import { percentAt, type VisibleRange } from "./visible-range.js";
 
 /** A drawn Item, with the time it is placed at. */
@@ -22,7 +23,11 @@ function defaultItemContent(item: Item): Node[] {
   return [image, title];
 }
 
-function placeItem(item: Item, placementMilestones: readonly string[]): PlacedItem | undefined {
+function placeItem(
+  item: Item,
+  placementMilestones: readonly string[],
+  timeModel: TimeModel,
+): PlacedItem | undefined {
   // The first listed Milestone the Item has places it. An Item with none of them has no
   // place on the Timeline, so it is left out; the other Items are drawn as usual.
   const placement = placementMilestones
@@ -31,8 +36,8 @@ function placeItem(item: Item, placementMilestones: readonly string[]): PlacedIt
   if (placement === undefined) return undefined;
   // If that Milestone's date cannot be read, the Item is left out too. There is no fallback
   // to a later listed Milestone: only the first one the Item has decides where it sits.
-  const placementMs = Date.parse(placement.date);
-  if (!Number.isFinite(placementMs)) return undefined;
+  const placementMs = timeModel.timeOf(placement);
+  if (placementMs === undefined) return undefined;
 
   const element = document.createElement("div");
   element.className = "chronographia-item";
@@ -51,7 +56,10 @@ export interface ItemPlacement {
   position(range: VisibleRange): void;
 }
 
-export function createItemPlacement(placementMilestones: readonly string[]): ItemPlacement {
+export function createItemPlacement(
+  placementMilestones: readonly string[],
+  timeModel: TimeModel,
+): ItemPlacement {
   const element = document.createElement("div");
   element.className = "chronographia-thread";
   element.style.position = "relative";
@@ -66,7 +74,7 @@ export function createItemPlacement(placementMilestones: readonly string[]): Ite
   return {
     element,
     show(items, range) {
-      placedItems = items.flatMap((item) => placeItem(item, placementMilestones) ?? []);
+      placedItems = items.flatMap((item) => placeItem(item, placementMilestones, timeModel) ?? []);
       position(range);
       element.replaceChildren(...placedItems.map((placed) => placed.element));
     },
