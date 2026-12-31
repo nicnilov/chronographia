@@ -1,0 +1,15 @@
+{
+  "name": "@chronographia/dev-server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --conditions=source --watch src/main.ts",
+    "start": "node --conditions=source src/main.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@chronographia/core": "workspace:*"
+  }
+}
