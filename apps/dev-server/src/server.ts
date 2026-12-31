@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Item } from "@chronographia/core";
+// Relative imports use ".ts": Node runs these files directly via type stripping, with no compile step.
 import { sampleItems } from "./sample-dataset.ts";
 
 export interface DevServerOptions {
