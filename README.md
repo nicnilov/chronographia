@@ -43,6 +43,12 @@ pnpm dev         # dev page on http://localhost:5173
 
 The dev page reaches the dev server through the `/api` proxy in `apps/dev/vite.config.ts`. If the dev server runs elsewhere, set `DEV_SERVER_URL` when starting the dev page. Neither needs a build first: both use the core package's TypeScript sources directly.
 
+## Placing Items
+
+`createTimeline` takes `placementMilestones`, an ordered list of Milestone names chosen by the data author. Each Item is placed at the first of those Milestones it has. With `["development-start", "first-flight"]`, an aircraft is placed at its development start, or at its first flight when its development start is unknown.
+
+An Item with none of the listed Milestones, or whose Placement Milestone date can't be read, is not drawn. The rest of the Timeline is drawn as usual.
+
 ## Publishing
 
 Publish `@chronographia/core` with `pnpm publish`, never `npm publish`. pnpm applies `publishConfig.exports`, which drops the dev-only `source` export; npm would ship it pointing at `src`, which is not in the published package.
