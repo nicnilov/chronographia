@@ -1,17 +1,253 @@
-import { describe, expect, it } from "vitest";
-import { createTimeline } from "@chronographia/core";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  createTimeline,
+  type DataSource,
+  type Item,
+  type ThreadRequest,
+  type ThreadWindow,
+  type Timeline,
+  type TimeRange,
+} from "@chronographia/core";
 
-describe("Timeline", () => {
-  it("mounts into its container and is removed on destroy", () => {
-    const container = document.createElement("div");
-    document.body.append(container);
+/**
+ * A scripted fake Data Source: it records each request and leaves it pending until the
+ * test answers it. It has no querying logic of its own.
+ */
+function scriptedDataSource() {
+  const requests: {
+    readonly request: ThreadRequest;
+    respond(window: ThreadWindow): void;
+    fail(error: unknown): void;
+  }[] = [];
+  const dataSource: DataSource = {
+    loadThread(request) {
+      return new Promise<ThreadWindow>((resolve, reject) => {
+        requests.push({ request, respond: resolve, fail: reject });
+      });
+    },
+  };
+  return {
+    dataSource,
+    requests,
+    lastRequest() {
+      const last = requests.at(-1);
+      if (!last) throw new Error("No request reached the Data Source");
+      return last;
+    },
+  };
+}
 
-    const timeline = createTimeline({ container });
+/** Lets pending promise callbacks run. */
+function settle(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
 
-    expect(container.querySelector(".chronographia-timeline")).not.toBeNull();
+function item(id: string, milestones: Item["milestones"]): Item {
+  return {
+    id,
+    title: `Title of ${id}`,
+    imageUrl: `https://example.test/${id}.png`,
+    description: `Description of ${id}`,
+    milestones,
+  };
+}
 
-    timeline.destroy();
+// 1930-01-01 to 1950-01-01 UTC spans 7305 days, so one day is 100 / 7305 percent.
+const visibleRange = {
+  start: new Date("1930-01-01T00:00:00Z"),
+  end: new Date("1950-01-01T00:00:00Z"),
+};
 
-    expect(container.querySelector(".chronographia-timeline")).toBeNull();
+let container: HTMLElement;
+let timeline: Timeline | undefined;
+
+function mount(
+  dataSource: DataSource,
+  options: { placementMilestones?: readonly string[]; visibleRange?: TimeRange } = {},
+) {
+  container = document.createElement("div");
+  document.body.append(container);
+  timeline = createTimeline({
+    container,
+    dataSource,
+    placementMilestones: options.placementMilestones ?? ["first-flight"],
+    visibleRange: options.visibleRange ?? visibleRange,
+  });
+  return timeline;
+}
+
+function renderedItems(): HTMLElement[] {
+  return [...container.querySelectorAll<HTMLElement>(".chronographia-item")];
+}
+
+function leftPercent(element: HTMLElement): number {
+  const match = /^(-?[\d.]+)%$/.exec(element.style.left);
+  if (!match?.[1]) throw new Error(`Unexpected left "${element.style.left}"`);
+  return Number(match[1]);
+}
+
+afterEach(() => {
+  timeline?.destroy();
+  timeline = undefined;
+  container.remove();
+});
+
+describe("Timeline Items", () => {
+  it("asks the Data Source once for the Main View within the visible range", () => {
+    const fake = scriptedDataSource();
+    mount(fake.dataSource);
+
+    expect(fake.requests).toHaveLength(1);
+    const { request } = fake.lastRequest();
+    expect(request.thread).toEqual({ kind: "main-view" });
+    expect(request.window.start.toISOString()).toBe("1930-01-01T00:00:00.000Z");
+    expect(request.window.end.toISOString()).toBe("1950-01-01T00:00:00.000Z");
+    expect(request.signal.aborted).toBe(false);
+  });
+
+  it("renders one element per Item, positioned by its Placement Milestone", async () => {
+    const fake = scriptedDataSource();
+    mount(fake.dataSource);
+
+    fake.lastRequest().respond({
+      items: [
+        item("spitfire", { "first-flight": { date: "1936-03-05" } }),
+        item("hurricane", { "first-flight": { date: "1940-01-01" } }),
+      ],
+    });
+    await settle();
+
+    const elements = renderedItems();
+    expect(elements.every((element) => element.style.position === "absolute")).toBe(true);
+    expect(elements.map((element) => element.dataset.itemId)).toEqual(["spitfire", "hurricane"]);
+    // 1936-03-05 is 2255 days after 1930-01-01; 1940-01-01 is 3652 days after.
+    expect(leftPercent(elements[0]!)).toBeCloseTo((2255 / 7305) * 100, 6);
+    expect(leftPercent(elements[1]!)).toBeCloseTo((3652 / 7305) * 100, 6);
+  });
+
+  it("draws each Item with its image and title by default", async () => {
+    const fake = scriptedDataSource();
+    mount(fake.dataSource);
+
+    fake.lastRequest().respond({
+      items: [item("spitfire", { "first-flight": { date: "1936-03-05" } })],
+    });
+    await settle();
+
+    const [element] = renderedItems();
+    const image = element?.querySelector("img");
+    expect(image?.getAttribute("src")).toBe("https://example.test/spitfire.png");
+    expect(image?.getAttribute("alt")).toBe("");
+    expect(element?.querySelector(".chronographia-item-title")?.textContent).toBe(
+      "Title of spitfire",
+    );
+  });
+
+  it("places an Item by the first configured Placement Milestone, not by other Milestones", async () => {
+    const fake = scriptedDataSource();
+    mount(fake.dataSource, { placementMilestones: ["development-start", "first-flight"] });
+
+    fake.lastRequest().respond({
+      items: [
+        item("spitfire", {
+          "first-flight": { date: "1936-03-05" },
+          "development-start": { date: "1940-01-01" },
+        }),
+      ],
+    });
+    await settle();
+
+    const [element] = renderedItems();
+    expect(leftPercent(element!)).toBeCloseTo((3652 / 7305) * 100, 6);
+  });
+});
+
+describe("Timeline axis", () => {
+  function ticks(): HTMLElement[] {
+    return [...container.querySelectorAll<HTMLElement>(".chronographia-axis-tick")];
+  }
+
+  it("labels every year in the visible range at the start of that year", () => {
+    mount(scriptedDataSource().dataSource);
+
+    const labels = ticks().map((tick) => tick.textContent);
+    expect(labels.join(" ")).toBe(
+      "1930 1931 1932 1933 1934 1935 1936 1937 1938 1939 1940 " +
+        "1941 1942 1943 1944 1945 1946 1947 1948 1949 1950",
+    );
+    const positions = ticks().map(leftPercent);
+    expect(positions[0]).toBeCloseTo(0, 6);
+    // 1931-01-01 is 365 days in; 1933-01-01 is 1096 (1932 is a leap year).
+    expect(positions[1]).toBeCloseTo((365 / 7305) * 100, 6);
+    expect(positions[3]).toBeCloseTo((1096 / 7305) * 100, 6);
+    expect(positions[20]).toBeCloseTo(100, 6);
+  });
+
+  it("starts at the first whole year when the range begins mid-year", () => {
+    mount(scriptedDataSource().dataSource, {
+      // 184 days, then 365 days to 1932-01-01.
+      visibleRange: {
+        start: new Date("1930-07-01T00:00:00Z"),
+        end: new Date("1932-01-01T00:00:00Z"),
+      },
+    });
+
+    expect(ticks().map((tick) => tick.textContent)).toEqual(["1931", "1932"]);
+    expect(leftPercent(ticks()[0]!)).toBeCloseTo((184 / 549) * 100, 6);
+  });
+
+  it("labels years 0 to 99 as themselves, not as 1900 to 1999", () => {
+    mount(scriptedDataSource().dataSource, {
+      visibleRange: {
+        start: new Date("0050-01-01T00:00:00Z"),
+        end: new Date("0052-01-01T00:00:00Z"),
+      },
+    });
+
+    expect(ticks().map((tick) => tick.textContent)).toEqual(["50", "51", "52"]);
+    // 50 and 51 are common years: 365 days each.
+    expect(leftPercent(ticks()[1]!)).toBeCloseTo(50, 6);
+  });
+});
+
+describe("Destroying a Timeline", () => {
+  it("removes everything it added to the container", async () => {
+    const fake = scriptedDataSource();
+    const mounted = mount(fake.dataSource);
+    fake.lastRequest().respond({
+      items: [item("spitfire", { "first-flight": { date: "1936-03-05" } })],
+    });
+    await settle();
+
+    mounted.destroy();
+
+    expect(container.childNodes).toHaveLength(0);
+  });
+
+  it("aborts its pending request and ignores a response that arrives later", async () => {
+    const fake = scriptedDataSource();
+    const mounted = mount(fake.dataSource);
+    const pending = fake.lastRequest();
+
+    mounted.destroy();
+    expect(pending.request.signal.aborted).toBe(true);
+
+    pending.respond({ items: [item("spitfire", { "first-flight": { date: "1936-03-05" } })] });
+    await settle();
+
+    expect(container.childNodes).toHaveLength(0);
+  });
+
+  it("ignores a request that fails after it was aborted", async () => {
+    const fake = scriptedDataSource();
+    const mounted = mount(fake.dataSource);
+
+    mounted.destroy();
+    // A fetch-based Data Source rejects like this once its signal is aborted. Vitest fails the
+    // test if the rejection goes unhandled.
+    fake.lastRequest().fail(new DOMException("The operation was aborted.", "AbortError"));
+    await settle();
+
+    expect(container.childNodes).toHaveLength(0);
   });
 });
