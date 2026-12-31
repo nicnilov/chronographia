@@ -1,6 +1,6 @@
 import { createTimeline, type DataSource } from "@chronographia/core";
 // Relative imports use ".ts": Vite bundles these files directly (bundler resolution), with no tsc emit.
-import { createDevServerDataSource } from "./dev-server-data-source.ts";
+import { createDevServerDataSource, getJson } from "./dev-server-data-source.ts";
 
 function requireElement(id: string): HTMLElement {
   const element = document.getElementById(id);
@@ -8,18 +8,16 @@ function requireElement(id: string): HTMLElement {
   return element;
 }
 
-// The page's own ?latency= is passed on to the dev server, so loading can be watched.
-const latencyParam = new URLSearchParams(location.search).get("latency");
-const latencyMs = latencyParam === null ? undefined : Number(latencyParam);
+// The page's own ?latency= is passed on to the dev server as is, so loading can be watched.
+const latency = new URLSearchParams(location.search).get("latency") ?? undefined;
 const baseUrl = "/api";
 
 const unreachable = "unreachable (start it with `pnpm dev:server`)";
 
 const statusElement = requireElement("dev-server-status");
-fetch(`${baseUrl}/health`)
-  .then(async (response) => {
-    const body = (await response.json()) as { status: string };
-    statusElement.textContent = body.status;
+getJson(`${baseUrl}/health`)
+  .then((body) => {
+    statusElement.textContent = (body as { status: string }).status;
   })
   .catch(() => {
     statusElement.textContent = unreachable;
@@ -27,17 +25,16 @@ fetch(`${baseUrl}/health`)
 
 // Reports on the page how each load went, around the dev server's Data Source.
 const itemsStatusElement = requireElement("items-status");
-const devServerDataSource = createDevServerDataSource(
-  latencyMs === undefined ? { baseUrl } : { baseUrl, latencyMs },
-);
+const devServerDataSource = createDevServerDataSource({ baseUrl, latency });
 const dataSource: DataSource = {
   async loadThread(request) {
     const startedAt = performance.now();
     try {
-      const window = await devServerDataSource.loadThread(request);
+      const threadWindow = await devServerDataSource.loadThread(request);
       const elapsedMs = Math.round(performance.now() - startedAt);
-      itemsStatusElement.textContent = `Loaded ${window.items.length} Items in ${elapsedMs} ms.`;
-      return window;
+      const count = threadWindow.items.length;
+      itemsStatusElement.textContent = `Loaded ${count} Items in ${elapsedMs} ms.`;
+      return threadWindow;
     } catch (error) {
       itemsStatusElement.textContent = `Could not load Items: dev server ${unreachable}`;
       throw error;

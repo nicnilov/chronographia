@@ -3,8 +3,18 @@ import type { DataSource, ThreadWindow } from "@chronographia/core";
 export interface DevServerDataSourceOptions {
   /** Where the dev server is reached, such as "/api". */
   readonly baseUrl: string;
-  /** Artificial latency the dev server adds to each response, in milliseconds. */
-  readonly latencyMs?: number;
+  /**
+   * Artificial latency the dev server adds to each response, in milliseconds, as the text of
+   * its `latency` query parameter. The dev server validates it.
+   */
+  readonly latency?: string | undefined;
+}
+
+/** GETs a URL and reads its JSON body, failing on a non-2xx status. */
+export async function getJson(url: string, init?: RequestInit): Promise<unknown> {
+  const response = await fetch(url, init);
+  if (!response.ok) throw new Error(`GET ${url} failed with ${response.status}`);
+  return response.json();
 }
 
 /**
@@ -14,18 +24,15 @@ export interface DevServerDataSourceOptions {
 export function createDevServerDataSource(options: DevServerDataSourceOptions): DataSource {
   function url(path: string): string {
     const query =
-      options.latencyMs === undefined ? "" : `?latency=${encodeURIComponent(options.latencyMs)}`;
+      options.latency === undefined ? "" : `?latency=${encodeURIComponent(options.latency)}`;
     return `${options.baseUrl}${path}${query}`;
   }
 
   return {
     async loadThread({ signal }): Promise<ThreadWindow> {
       // The dev server has no windowed queries yet, so every request gets all Items and the
-      // requested Thread and window are not sent.
-      const response = await fetch(url("/items"), { signal });
-      if (!response.ok) throw new Error(`GET /items failed with ${response.status}`);
-      // The dev server's /items body is exactly a ThreadWindow.
-      return (await response.json()) as ThreadWindow;
+      // requested Thread and window are not sent. The /items body is exactly a ThreadWindow.
+      return (await getJson(url("/items"), { signal })) as ThreadWindow;
     },
   };
 }
