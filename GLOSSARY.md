@@ -52,6 +52,10 @@ _Avoid_: Category, attribute, facet, label
 The interactive component that shows one or more **Threads** stacked vertically along a shared, zoomable time axis, with **Relations** drawn within and between them.
 _Avoid_: Chart, visualisation
 
+**Time Model**:
+The pluggable interface through which a **Timeline** reads time and divides it into units. Only a calendar model is built now: millisecond time based on JS `Date`, correctly handling years 0–99, with units from centuries down to days and below, within zoom bounds set per **Timeline**.
+_Avoid_: Calendar, time scale, clock
+
 **Thread**:
 A horizontal band of the **Timeline** showing one selection of **Items** (the **Main View** or one **Lineage**), optionally narrowed by a **Filter** and divided into **Sections**.
 _Avoid_: Lane, row, track, group, swimlane

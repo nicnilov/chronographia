@@ -42,7 +42,11 @@ interface InvalidWindowQuery {
   readonly error: string;
 }
 
-/** Reads a window bound the same way a Milestone's date is read, so both agree. */
+/**
+ * Reads a window bound. A calendar date (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`) is read as the start
+ * of that day UTC, just as the Timeline reads a Milestone's date, so a window and the Items in it
+ * agree.
+ */
 function parseBound(value: string): Date | undefined {
   const ms = Date.parse(value);
   return Number.isFinite(ms) ? new Date(ms) : undefined;

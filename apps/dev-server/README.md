@@ -31,7 +31,7 @@ curl "http://localhost:3001/items?from=1940-01-01&to=1945-01-01&placement=develo
 
 The response holds exactly the Items whose Placement Milestone falls within the window, from `from` up to but excluding `to`. There is no margin. Because the end is excluded, windows that meet end to start never return the same Item twice. A window whose `to` equals its `from` is empty.
 
-`from` and `to` are read with `Date.parse`, just as Milestone dates are, so a window and the Items in it agree. A date alone, such as `1940-01-01`, is midnight UTC. `Date.parse` also reads other forms, such as a date-time with no offset, which it takes as local time; use plain dates, as the sample dataset does.
+`from` and `to` are read with `Date.parse`. A calendar date (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`), such as `1940-01-01`, is the start of that day UTC, which is where the Timeline's calendar Time Model places a Milestone with that date, so a window and the Items in it agree. `Date.parse` also reads other forms, such as a date-time with no offset, which it takes as local time; use plain dates, as the sample dataset does.
 
 A request with only one of `from` and `to`, a date that can't be read, a `to` before `from`, or no `placement` gets `400` with `{ "error": "..." }`.
 
@@ -39,7 +39,7 @@ A request with only one of `from` and `to`, a date that can't be read, a `to` be
 
 The Placement Milestone list is configured on the Timeline (`placementMilestones` in `createTimeline`), so the request carries it rather than the server holding a copy. That way the server and the Timeline can't drift apart, and two Timelines with different lists can use the same server.
 
-Each Item is placed by `placementTime` from `@chronographia/core`, the same function the Timeline places Items with. An Item is placed at the first Milestone it has from the list. An Item with none of them, or whose first listed Milestone has an unreadable date, is in no window. There is no fallback to a later name in the list.
+Each Item is placed by `placementTime` from `@chronographia/core`, the same function the Timeline places Items with. An Item is placed at the first Milestone it has from the list. An Item with none of them, or whose first listed Milestone has a date the calendar Time Model can't read (anything but `YYYY`, `YYYY-MM` or `YYYY-MM-DD`), is in no window. There is no fallback to a later name in the list.
 
 ## Latency
 
