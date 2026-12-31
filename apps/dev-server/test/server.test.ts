@@ -1,5 +1,6 @@
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { Item } from "@chronographia/core";
 import { createDevServer } from "../src/server.ts";
 
 describe("dev server", () => {
@@ -31,5 +32,19 @@ describe("dev server", () => {
     const response = await fetch(`${baseUrl}/no-such-path`);
 
     expect(response.status).toBe(404);
+  });
+
+  it("serves the sample Items as JSON", async () => {
+    const response = await fetch(`${baseUrl}/items`);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toMatch(/^application\/json/);
+    const { items } = (await response.json()) as { items: Item[] };
+    expect(items.length).toBeGreaterThanOrEqual(12);
+    expect(items.find((item) => item.id === "mig-21")).toMatchObject({
+      title: "MiG-21",
+      milestones: { "first-flight": { date: "1955-02-14" } },
+    });
+    expect(items.some((item) => !("development-start" in item.milestones))).toBe(true);
   });
 });
