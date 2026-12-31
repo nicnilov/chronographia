@@ -55,7 +55,14 @@ function defaultItemContent(item: Item): Node[] {
 export function createTimeline(options: TimelineOptions): Timeline {
   const { dataSource, placementMilestones, visibleRange } = options;
   const startMs = visibleRange.start.getTime();
-  const durationMs = visibleRange.end.getTime() - startMs;
+  const endMs = visibleRange.end.getTime();
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
+    throw new RangeError("createTimeline: visibleRange start and end must be valid dates");
+  }
+  const durationMs = endMs - startMs;
+  if (durationMs <= 0) {
+    throw new RangeError("createTimeline: visibleRange must start before it ends");
+  }
 
   /** Where a point in time sits across the visible range, in percent. */
   function percentAt(timeMs: number): string {

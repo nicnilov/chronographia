@@ -214,6 +214,22 @@ describe("Timeline axis", () => {
   });
 });
 
+describe("Creating a Timeline", () => {
+  it("rejects a visible range that does not start before it ends", () => {
+    const at = new Date("1940-01-01T00:00:00Z");
+    expect(() =>
+      mount(scriptedDataSource().dataSource, { visibleRange: { start: at, end: at } }),
+    ).toThrow(/visibleRange.*start.*before.*end/);
+  });
+
+  it("rejects a visible range with an invalid date", () => {
+    const visibleRange = { start: new Date("not a date"), end: new Date("1950-01-01T00:00:00Z") };
+    expect(() => mount(scriptedDataSource().dataSource, { visibleRange })).toThrow(
+      /visibleRange.*valid dates/,
+    );
+  });
+});
+
 describe("Destroying a Timeline", () => {
   it("removes everything it added to the container", async () => {
     const fake = scriptedDataSource();
