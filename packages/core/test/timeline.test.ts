@@ -195,12 +195,12 @@ describe("Timeline Items", () => {
       items: [
         item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } }),
         item({ id: "mig-21bis", milestones: { "service-entry": { date: "1940-01-01" } } }),
-        item({ id: "m-52", milestones: { "development-start": { date: "1940-01-01" } } }),
+        item({ id: "miles-m52", milestones: { "development-start": { date: "1940-01-01" } } }),
       ],
     });
     await settle();
 
-    expect(renderedItems().map((element) => element.dataset.itemId)).toEqual(["spitfire", "m-52"]);
+    expect(renderedItems().map((element) => element.dataset.itemId)).toEqual(["spitfire", "miles-m52"]);
   });
 
   it("does not render an Item whose Placement Milestone date cannot be read", async () => {
@@ -211,6 +211,27 @@ describe("Timeline Items", () => {
       items: [
         item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } }),
         item({ id: "mystery", milestones: { "first-flight": { date: "1938-13-45" } } }),
+      ],
+    });
+    await settle();
+
+    expect(renderedItems().map((element) => element.dataset.itemId)).toEqual(["spitfire"]);
+  });
+
+  it("does not fall back to the next Placement Milestone when the first one it has cannot be read", async () => {
+    const fake = scriptedDataSource();
+    mount(fake.dataSource, { placementMilestones: ["development-start", "first-flight"] });
+
+    fake.lastRequest().respond({
+      items: [
+        item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } }),
+        item({
+          id: "mystery",
+          milestones: {
+            "development-start": { date: "1938-13-45" },
+            "first-flight": { date: "1940-01-01" },
+          },
+        }),
       ],
     });
     await settle();
