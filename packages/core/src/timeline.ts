@@ -76,8 +76,6 @@ export function createTimeline(options: TimelineOptions): Timeline {
   // Items and ticks panned out of the visible range are hidden rather than drawn beside it.
   root.style.position = "relative";
   root.style.overflow = "hidden";
-  // A horizontal touch drag pans the Timeline; a vertical one still scrolls the page.
-  root.style.touchAction = "pan-y";
   options.container.append(root);
 
   const axis = document.createElement("div");
@@ -135,20 +133,25 @@ export function createTimeline(options: TimelineOptions): Timeline {
 
   // Dragging pans: the time under the pointer when the drag starts stays under it.
   let drag:
-    | { readonly pointerId: number; readonly clientX: number; readonly startMs: number }
+    | {
+        readonly pointerId: number;
+        readonly clientX: number;
+        readonly startMs: number;
+        readonly widthPx: number;
+      }
     | undefined;
   root.addEventListener("pointerdown", (event) => {
     if (drag || !event.isPrimary || event.button !== 0) return;
-    drag = { pointerId: event.pointerId, clientX: event.clientX, startMs };
+    const widthPx = root.getBoundingClientRect().width;
+    if (widthPx <= 0) return;
+    drag = { pointerId: event.pointerId, clientX: event.clientX, startMs, widthPx };
     // Keeps the drag going when the pointer leaves the Timeline, and stops text selection.
     root.setPointerCapture(event.pointerId);
     event.preventDefault();
   });
   root.addEventListener("pointermove", (event) => {
     if (event.pointerId !== drag?.pointerId) return;
-    const widthPx = root.getBoundingClientRect().width;
-    if (widthPx <= 0) return;
-    startMs = drag.startMs - ((event.clientX - drag.clientX) * durationMs) / widthPx;
+    startMs = drag.startMs - ((event.clientX - drag.clientX) * durationMs) / drag.widthPx;
     renderAxis();
     positionItems();
   });

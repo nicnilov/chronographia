@@ -490,6 +490,21 @@ describe("Panning by dragging", () => {
     expect(leftPercent(renderedItems()[0])).toBeCloseTo((2255 / 7305) * 100, 6);
   });
 
+  it("keeps the scale the Timeline had when the drag began", async () => {
+    await mountWithSpitfire();
+
+    const target = threadElement();
+    target.dispatchEvent(pointer("pointerdown", 400));
+    // The Timeline is laid out at twice the width mid-drag; the drag keeps its starting scale.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, widthPx * 2, 400),
+    );
+    target.dispatchEvent(pointer("pointermove", 363.5));
+    target.dispatchEvent(pointer("pointerup", 363.5));
+
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo((1890 / 7305) * 100, 6);
+  });
+
   it("places Items that arrive after a pan within the panned range", async () => {
     layOut();
     const fake = scriptedDataSource();
