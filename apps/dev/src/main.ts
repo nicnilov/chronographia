@@ -42,11 +42,11 @@ fetch(apiUrl("/items"))
     itemsStatusElement.textContent = `Loaded ${body.items.length} Items in ${elapsedMs} ms.`;
     itemsElement.replaceChildren(
       ...body.items.map((item) => {
-        const entry = document.createElement("li");
+        const itemElement = document.createElement("li");
         const title = document.createElement("strong");
         title.textContent = item.title;
-        entry.append(title, ` — ${item.description} (${describeMilestones(item)})`);
-        return entry;
+        itemElement.append(title, ` — ${item.description} (${describeMilestones(item)})`);
+        return itemElement;
       }),
     );
   })
