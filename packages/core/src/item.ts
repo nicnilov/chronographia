@@ -5,7 +5,7 @@
  */
 export interface HistoricalDate {
   /** A calendar date in ISO 8601 form, such as "1955-02-14". */
-  date: string;
+  readonly date: string;
 }
 
 /**
@@ -16,10 +16,10 @@ export type Milestones = Readonly<Record<string, HistoricalDate>>;
 
 /** One entry in the history being shown, such as an aircraft model. */
 export interface Item {
-  id: string;
-  title: string;
-  imageUrl: string;
+  readonly id: string;
+  readonly title: string;
+  readonly imageUrl: string;
   /** A short description, shown with the Item on the Timeline. */
-  description: string;
-  milestones: Milestones;
+  readonly description: string;
+  readonly milestones: Milestones;
 }
