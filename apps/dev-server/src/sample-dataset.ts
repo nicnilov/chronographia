@@ -62,6 +62,16 @@ export const sampleItems: readonly Item[] = [
     },
   },
   {
+    // Never flew, so it has a development start but no first flight.
+    id: "miles-m52",
+    title: "Miles M.52",
+    imageUrl: placeholderImage("Miles M.52"),
+    description: "British supersonic research aircraft, cancelled in 1946 before it flew.",
+    milestones: {
+      "development-start": on("1943-01-01"),
+    },
+  },
+  {
     id: "mig-15",
     title: "MiG-15",
     imageUrl: placeholderImage("MiG-15"),
@@ -93,6 +103,7 @@ export const sampleItems: readonly Item[] = [
     },
   },
   {
+    // Has neither a development start nor a first flight.
     id: "mig-21bis",
     title: "MiG-21bis",
     imageUrl: placeholderImage("MiG-21bis"),

@@ -55,7 +55,20 @@ describe("dev server", () => {
       title: "MiG-21",
       milestones: { "first-flight": { date: "1955-02-14" } },
     });
-    expect(items.some((item) => !("development-start" in item.milestones))).toBe(true);
+  });
+
+  it("serves Items with and without a development start and a first flight", async () => {
+    const response = await fetch(`${baseUrl}/items`);
+    const { items } = (await response.json()) as { items: Item[] };
+
+    const present = items.map((item) => ({
+      developmentStart: "development-start" in item.milestones,
+      firstFlight: "first-flight" in item.milestones,
+    }));
+    expect(present).toContainEqual({ developmentStart: true, firstFlight: true });
+    expect(present).toContainEqual({ developmentStart: false, firstFlight: true });
+    expect(present).toContainEqual({ developmentStart: true, firstFlight: false });
+    expect(present).toContainEqual({ developmentStart: false, firstFlight: false });
   });
 });
 

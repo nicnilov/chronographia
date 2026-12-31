@@ -45,9 +45,9 @@ const dataSource: DataSource = {
 createTimeline({
   container: requireElement("timeline"),
   dataSource,
-  // Until Placement Milestone fallback (#5), only the first name is used, so an Item without
-  // a first flight (the MiG-21bis) is not shown yet.
-  placementMilestones: ["first-flight", "development-start"],
+  // Items are placed by development start, or by first flight when that is missing. An Item
+  // with neither is not drawn.
+  placementMilestones: ["development-start", "first-flight"],
   visibleRange: {
     start: new Date("1930-01-01T00:00:00Z"),
     end: new Date("1975-01-01T00:00:00Z"),
