@@ -16,8 +16,12 @@ function sendJson(response: ServerResponse, status: number, body: unknown): void
   response.end(JSON.stringify(body));
 }
 
-function parseLatency(value: string | null): number | undefined {
-  if (value === null) return undefined;
+/**
+ * Reads a latency in milliseconds from text, as given by LATENCY_MS or a `latency` query
+ * parameter. Returns undefined when it is absent, not a number, or negative.
+ */
+export function parseLatency(value: string | null | undefined): number | undefined {
+  if (value === null || value === undefined) return undefined;
   const latencyMs = Number(value);
   return Number.isFinite(latencyMs) && latencyMs >= 0 ? latencyMs : undefined;
 }
