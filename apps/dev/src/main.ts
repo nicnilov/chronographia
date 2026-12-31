@@ -45,8 +45,8 @@ const dataSource: DataSource = {
 createTimeline({
   container: requireElement("timeline"),
   dataSource,
-  // Items are placed by development start, falling back to first flight: the Seafire has no
-  // development start, the Miles M.52 never flew, and the MiG-21bis has neither, so it is not drawn.
+  // Items are placed by development start, or by first flight when that is missing. An Item
+  // with neither is not drawn.
   placementMilestones: ["development-start", "first-flight"],
   visibleRange: {
     start: new Date("1930-01-01T00:00:00Z"),
