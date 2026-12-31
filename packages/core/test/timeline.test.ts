@@ -7,6 +7,7 @@ import {
   type ThreadRequest,
   type ThreadWindow,
   type Timeline,
+  type TimelineOptions,
   type TimeRange,
 } from "@chronographia/core";
 
@@ -65,9 +66,15 @@ const visibleRange = {
 let container: HTMLElement;
 let timeline: Timeline | undefined;
 
+const day = 24 * 60 * 60 * 1000;
+
 function mount(
   dataSource: DataSource,
-  options: { placementMilestones?: readonly string[]; visibleRange?: TimeRange } = {},
+  options: {
+    placementMilestones?: readonly string[];
+    visibleRange?: TimeRange;
+    zoomBounds?: TimelineOptions["zoomBounds"];
+  } = {},
 ) {
   container = document.createElement("div");
   document.body.append(container);
@@ -76,6 +83,8 @@ function mount(
     dataSource,
     placementMilestones: options.placementMilestones ?? ["first-flight"],
     visibleRange: options.visibleRange ?? visibleRange,
+    // From a day to 1000 years, wide enough that the bounds only matter where a test sets them.
+    zoomBounds: options.zoomBounds ?? { minDurationMs: day, maxDurationMs: 365_250 * day },
   });
   return timeline;
 }
@@ -327,6 +336,34 @@ describe("Creating a Timeline", () => {
       /visibleRange.*valid dates/,
     );
   });
+
+  it("rejects zoom bounds whose minimum is not positive or exceeds the maximum", () => {
+    for (const zoomBounds of [
+      { minDurationMs: 0, maxDurationMs: 365_250 * day },
+      { minDurationMs: 20_000 * day, maxDurationMs: 10_000 * day },
+      { minDurationMs: day, maxDurationMs: Number.POSITIVE_INFINITY },
+      { minDurationMs: Number.NaN, maxDurationMs: 365_250 * day },
+    ]) {
+      expect(() => mount(scriptedDataSource().dataSource, { zoomBounds })).toThrow(/zoomBounds/);
+    }
+  });
+
+  it("rejects a visible range shorter or longer than the zoom bounds allow", () => {
+    // The default visible range lasts 7305 days.
+    for (const zoomBounds of [
+      { minDurationMs: 7306 * day, maxDurationMs: 10_000 * day },
+      { minDurationMs: day, maxDurationMs: 7304 * day },
+    ]) {
+      expect(() => mount(scriptedDataSource().dataSource, { zoomBounds })).toThrow(
+        /visibleRange.*zoomBounds/,
+      );
+    }
+  });
+
+  it("accepts a visible range exactly as long as a zoom bound", () => {
+    const zoomBounds = { minDurationMs: 7305 * day, maxDurationMs: 7305 * day };
+    expect(() => mount(scriptedDataSource().dataSource, { zoomBounds })).not.toThrow();
+  });
 });
 
 describe("Destroying a Timeline", () => {
@@ -539,5 +576,149 @@ describe("Panning by dragging", () => {
     await settle();
 
     expect(leftPercent(renderedItems()[0])).toBeCloseTo(spitfireAfterPanningLeft, 6);
+  });
+});
+
+describe("Zooming with the wheel", () => {
+  // As for panning, the Timeline is laid out at 730.5 px, so one pixel is 10 days at first.
+  // The Spitfire (1936-03-05, day 2255) is then at 225.5 px.
+  const widthPx = 730.5;
+  const spitfireLeft = (2255 / 7305) * 100;
+  /** First flown 1940-01-01, 3652 days after the range starts and 1397 after the Spitfire. */
+  const hurricane = item({
+    id: "hurricane",
+    milestones: { "first-flight": { date: "1940-01-01" } },
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function mountWithItems(options: Parameters<typeof mount>[1] = {}) {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, widthPx, 400),
+    );
+    const fake = scriptedDataSource();
+    mount(fake.dataSource, options);
+    fake.lastRequest().respond({ items: [spitfire, hurricane] });
+    await settle();
+    return fake;
+  }
+
+  /** Turns the wheel over the Thread; a negative deltaY (wheel away from the viewer) zooms in. */
+  function wheel(clientX: number, deltaY: number, fields: WheelEventInit = {}): WheelEvent {
+    const event = new WheelEvent("wheel", {
+      bubbles: true,
+      cancelable: true,
+      clientX,
+      clientY: 100,
+      deltaY,
+      ...fields,
+    });
+    // happy-dom's WheelEvent leaves out the MouseEvent fields a browser's has, so the
+    // pointer position is set by hand.
+    Object.defineProperty(event, "clientX", { value: clientX });
+    const thread = container.querySelector(".chronographia-thread");
+    if (!thread) throw new Error("No Thread rendered");
+    thread.dispatchEvent(event);
+    return event;
+  }
+
+  function leftOf(id: string): number {
+    return leftPercent(renderedItems().find((element) => element.dataset.itemId === id));
+  }
+
+  it("zooms in around the pointer, keeping the time under it in place", async () => {
+    await mountWithItems();
+
+    wheel(225.5, -100);
+
+    expect(leftOf("spitfire")).toBeCloseTo(spitfireLeft, 6);
+    expect(leftOf("hurricane")).toBeGreaterThan((3652 / 7305) * 100);
+  });
+
+  it("zooms out around the pointer, and back to where it began", async () => {
+    await mountWithItems();
+    // The Hurricane is at 365.2 px.
+    wheel(365.2, 100);
+
+    expect(leftOf("hurricane")).toBeCloseTo((3652 / 7305) * 100, 6);
+    expect(leftOf("spitfire")).toBeGreaterThan(spitfireLeft);
+
+    wheel(365.2, -100);
+
+    expect(leftOf("spitfire")).toBeCloseTo(spitfireLeft, 6);
+    expect(leftOf("hurricane")).toBeCloseTo((3652 / 7305) * 100, 6);
+  });
+
+  it("zooms the axis with the Items, labelling only the years still in view", async () => {
+    await mountWithItems();
+
+    // Zooming in on the Hurricane at 1940-01-01, mid-range, leaves its first and last years out.
+    wheel(365.2, -500);
+
+    const ticks = [...container.querySelectorAll<HTMLElement>(".chronographia-axis-tick")];
+    const labels = ticks.map((tick) => Number(tick.textContent));
+    expect(labels).toContain(1940);
+    expect(labels[0]).toBeGreaterThan(1930);
+    expect(labels.at(-1)).toBeLessThan(1950);
+    const tick1940 = ticks[labels.indexOf(1940)];
+    expect(leftPercent(tick1940)).toBeCloseTo((3652 / 7305) * 100, 6);
+    expect(leftOf("hurricane")).toBeCloseTo((3652 / 7305) * 100, 6);
+  });
+
+  it("reads wheel movement given in lines as well as in pixels", async () => {
+    await mountWithItems();
+
+    wheel(225.5, -3, { deltaMode: WheelEvent.DOM_DELTA_LINE });
+
+    expect(leftOf("spitfire")).toBeCloseTo(spitfireLeft, 6);
+    expect(leftOf("hurricane")).toBeGreaterThan((3652 / 7305) * 100);
+  });
+
+  it("stops zooming in at the minimum duration, still around the pointer", async () => {
+    await mountWithItems({
+      zoomBounds: { minDurationMs: 2000 * day, maxDurationMs: 36_525 * day },
+    });
+
+    wheel(225.5, -10_000);
+
+    // At 2000 days across, the Hurricane is 1397 days, so 69.85%, right of the Spitfire.
+    expect(leftOf("spitfire")).toBeCloseTo(spitfireLeft, 6);
+    expect(leftOf("hurricane")).toBeCloseTo(spitfireLeft + 69.85, 6);
+
+    wheel(225.5, -100);
+
+    expect(leftOf("hurricane")).toBeCloseTo(spitfireLeft + 69.85, 6);
+  });
+
+  it("stops zooming out at the maximum duration, still around the pointer", async () => {
+    await mountWithItems({ zoomBounds: { minDurationMs: day, maxDurationMs: 13_970 * day } });
+
+    wheel(225.5, 10_000);
+
+    // At 13970 days across, the Hurricane is 1397 days, so 10%, right of the Spitfire.
+    expect(leftOf("spitfire")).toBeCloseTo(spitfireLeft, 6);
+    expect(leftOf("hurricane")).toBeCloseTo(spitfireLeft + 10, 6);
+
+    wheel(225.5, 100);
+
+    expect(leftOf("hurricane")).toBeCloseTo(spitfireLeft + 10, 6);
+  });
+
+  it("keeps the page from scrolling while the wheel zooms", async () => {
+    await mountWithItems();
+
+    expect(wheel(225.5, -100).defaultPrevented).toBe(true);
+  });
+
+  it("zooms using the Items already loaded, without asking the Data Source again", async () => {
+    const fake = await mountWithItems();
+
+    wheel(225.5, -100);
+    wheel(225.5, 300);
+    await settle();
+
+    expect(fake.requests).toHaveLength(1);
   });
 });

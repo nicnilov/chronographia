@@ -12,6 +12,9 @@ function requireElement(id: string): HTMLElement {
 const latency = new URLSearchParams(location.search).get("latency") ?? undefined;
 const baseUrl = "/api";
 
+/** An average calendar year, in milliseconds. */
+const year = 365.25 * 24 * 60 * 60 * 1000;
+
 const unreachable = "unreachable (start it with `pnpm dev:server`)";
 
 const statusElement = requireElement("dev-server-status");
@@ -52,4 +55,7 @@ createTimeline({
     start: new Date("1930-01-01T00:00:00Z"),
     end: new Date("1975-01-01T00:00:00Z"),
   },
+  // From about two years to two centuries across. The axis labels every year for now, so
+  // zooming out much further would crowd it.
+  zoomBounds: { minDurationMs: 2 * year, maxDurationMs: 200 * year },
 });

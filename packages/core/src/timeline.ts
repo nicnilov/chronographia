@@ -1,9 +1,9 @@
 import { createAxis } from "./axis.js";
 import type { DataSource, TimeRange } from "./data-source.js";
-import { panByDragging } from "./interaction.js";
+import { panByDragging, zoomByWheel } from "./interaction.js";
 import { createItemPlacement } from "./placement.js";
 import { calendarTimeModel } from "./time-model.js";
-import type { VisibleRange } from "./visible-range.js";
+import type { VisibleRange, ZoomBounds } from "./visible-range.js";
 
 export interface TimelineOptions {
   /** The element the Timeline mounts into. */
@@ -15,8 +15,13 @@ export interface TimelineOptions {
    * Milestones it has; an Item with none of them is not drawn.
    */
   readonly placementMilestones: readonly string[];
-  /** The stretch of time shown at first. The viewer can pan it by dragging. */
+  /**
+   * The stretch of time shown at first. The viewer can pan it by dragging and zoom it with
+   * the wheel. Its duration must lie within `zoomBounds`.
+   */
   readonly visibleRange: TimeRange;
+  /** How far the viewer can zoom: the shortest and longest stretch of time the Timeline shows. */
+  readonly zoomBounds: ZoomBounds;
 }
 
 export interface Timeline {
@@ -25,7 +30,7 @@ export interface Timeline {
 }
 
 export function createTimeline(options: TimelineOptions): Timeline {
-  const { dataSource, placementMilestones, visibleRange } = options;
+  const { dataSource, placementMilestones, visibleRange, zoomBounds } = options;
   // The calendar model is the only Time Model so far.
   const timeModel = calendarTimeModel;
   const initialStartMs = timeModel.timeOfInstant(visibleRange.start);
@@ -36,8 +41,18 @@ export function createTimeline(options: TimelineOptions): Timeline {
   if (initialEndMs <= initialStartMs) {
     throw new RangeError("createTimeline: visibleRange must start before it ends");
   }
-  // Panning moves the visible range; its duration stays the same until zooming is added.
-  let range: VisibleRange = { startMs: initialStartMs, durationMs: initialEndMs - initialStartMs };
+  const { minDurationMs, maxDurationMs } = zoomBounds;
+  if (!(minDurationMs > 0 && Number.isFinite(maxDurationMs) && minDurationMs <= maxDurationMs)) {
+    throw new RangeError(
+      "createTimeline: zoomBounds must have a positive minDurationMs no greater than a finite maxDurationMs",
+    );
+  }
+  const initialDurationMs = initialEndMs - initialStartMs;
+  if (initialDurationMs < minDurationMs || initialDurationMs > maxDurationMs) {
+    throw new RangeError("createTimeline: visibleRange must last within zoomBounds");
+  }
+  // Panning moves the visible range and zooming changes its duration.
+  let range: VisibleRange = { startMs: initialStartMs, durationMs: initialDurationMs };
 
   const root = document.createElement("div");
   root.className = "chronographia-timeline";
@@ -53,14 +68,17 @@ export function createTimeline(options: TimelineOptions): Timeline {
   const items = createItemPlacement(placementMilestones, timeModel);
   root.append(items.element);
 
+  function show(newRange: VisibleRange): void {
+    range = newRange;
+    axis.render(range);
+    items.position(range);
+  }
+
   panByDragging(root, {
     visibleRange: () => range,
-    panTo(startMs) {
-      range = { ...range, startMs };
-      axis.render(range);
-      items.position(range);
-    },
+    panTo: (startMs) => show({ ...range, startMs }),
   });
+  zoomByWheel(root, { visibleRange: () => range, zoomBounds, zoomTo: show });
 
   const controller = new AbortController();
   const { signal } = controller;

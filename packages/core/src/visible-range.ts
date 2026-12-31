@@ -4,6 +4,12 @@ export interface VisibleRange {
   readonly durationMs: number;
 }
 
+/** The shortest and longest stretch of time a Timeline can be zoomed to, in milliseconds. */
+export interface ZoomBounds {
+  readonly minDurationMs: number;
+  readonly maxDurationMs: number;
+}
+
 /** Where a point in time sits across the visible range, in percent. */
 export function percentAt(range: VisibleRange, timeMs: number): string {
   return `${((timeMs - range.startMs) / range.durationMs) * 100}%`;
