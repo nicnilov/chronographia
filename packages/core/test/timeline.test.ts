@@ -81,7 +81,8 @@ function renderedItems(): HTMLElement[] {
   return [...container.querySelectorAll<HTMLElement>(".chronographia-item")];
 }
 
-function leftPercent(element: HTMLElement): number {
+function leftPercent(element: HTMLElement | undefined): number {
+  if (!element) throw new Error("Expected an element");
   const match = /^(-?[\d.]+)%$/.exec(element.style.left);
   if (!match?.[1]) throw new Error(`Unexpected left "${element.style.left}"`);
   return Number(match[1]);
@@ -122,8 +123,8 @@ describe("Timeline Items", () => {
     expect(elements.every((element) => element.style.position === "absolute")).toBe(true);
     expect(elements.map((element) => element.dataset.itemId)).toEqual(["spitfire", "hurricane"]);
     // 1936-03-05 is 2255 days after 1930-01-01; 1940-01-01 is 3652 days after.
-    expect(leftPercent(elements[0]!)).toBeCloseTo((2255 / 7305) * 100, 6);
-    expect(leftPercent(elements[1]!)).toBeCloseTo((3652 / 7305) * 100, 6);
+    expect(leftPercent(elements[0])).toBeCloseTo((2255 / 7305) * 100, 6);
+    expect(leftPercent(elements[1])).toBeCloseTo((3652 / 7305) * 100, 6);
   });
 
   it("draws each Item with its image and title by default", async () => {
@@ -162,7 +163,7 @@ describe("Timeline Items", () => {
     await settle();
 
     const [element] = renderedItems();
-    expect(leftPercent(element!)).toBeCloseTo((3652 / 7305) * 100, 6);
+    expect(leftPercent(element)).toBeCloseTo((3652 / 7305) * 100, 6);
   });
 
   it("places an Item without the first Placement Milestone by the next one it has", async () => {
@@ -184,7 +185,7 @@ describe("Timeline Items", () => {
 
     const [element] = renderedItems();
     expect(element?.dataset.itemId).toBe("seafire");
-    expect(leftPercent(element!)).toBeCloseTo((2255 / 7305) * 100, 6);
+    expect(leftPercent(element)).toBeCloseTo((2255 / 7305) * 100, 6);
   });
 
   it("leaves out an Item with none of the Placement Milestones and still draws the others", async () => {
@@ -271,7 +272,7 @@ describe("Timeline axis", () => {
     });
 
     expect(ticks().map((tick) => tick.textContent)).toEqual(["1931", "1932"]);
-    expect(leftPercent(ticks()[0]!)).toBeCloseTo((184 / 549) * 100, 6);
+    expect(leftPercent(ticks()[0])).toBeCloseTo((184 / 549) * 100, 6);
   });
 
   it("labels years 0 to 99 as themselves, not as 1900 to 1999", () => {
@@ -284,7 +285,7 @@ describe("Timeline axis", () => {
 
     expect(ticks().map((tick) => tick.textContent)).toEqual(["50", "51", "52"]);
     // 50 and 51 are common years: 365 days each.
-    expect(leftPercent(ticks()[1]!)).toBeCloseTo(50, 6);
+    expect(leftPercent(ticks()[1])).toBeCloseTo(50, 6);
   });
 });
 
