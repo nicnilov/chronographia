@@ -62,6 +62,16 @@ export const sampleItems: readonly Item[] = [
     },
   },
   {
+    // Never flew, so only its development start can place it.
+    id: "miles-m52",
+    title: "Miles M.52",
+    imageUrl: placeholderImage("Miles M.52"),
+    description: "British supersonic research aircraft, cancelled in 1946 before it flew.",
+    milestones: {
+      "development-start": on("1943-01-01"),
+    },
+  },
+  {
     id: "mig-15",
     title: "MiG-15",
     imageUrl: placeholderImage("MiG-15"),
@@ -93,6 +103,8 @@ export const sampleItems: readonly Item[] = [
     },
   },
   {
+    // Neither a development start nor a first flight is given, so the dev page's Placement
+    // Milestones cannot place it and it is not drawn.
     id: "mig-21bis",
     title: "MiG-21bis",
     imageUrl: placeholderImage("MiG-21bis"),
