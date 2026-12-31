@@ -4,13 +4,22 @@ import type { Item } from "@chronographia/core";
 import { sampleItems } from "./sample-dataset.ts";
 
 export interface DevServerOptions {
-  /** Artificial latency added before every response, in milliseconds. Defaults to 0. */
+  /**
+   * Artificial latency added before every response, in milliseconds. Defaults to 0.
+   * A request's `latency` query parameter overrides it for that request.
+   */
   latencyMs?: number;
 }
 
 function sendJson(response: ServerResponse, status: number, body: unknown): void {
   response.writeHead(status, { "content-type": "application/json; charset=utf-8" });
   response.end(JSON.stringify(body));
+}
+
+function parseLatency(value: string | null): number | undefined {
+  if (value === null) return undefined;
+  const latencyMs = Number(value);
+  return Number.isFinite(latencyMs) && latencyMs >= 0 ? latencyMs : undefined;
 }
 
 function route(request: IncomingMessage, response: ServerResponse, pathname: string): void {
@@ -32,9 +41,10 @@ export function createDevServer(options: DevServerOptions = {}) {
   const latencyMs = options.latencyMs ?? 0;
 
   return createServer(async (request, response) => {
-    const { pathname } = new URL(request.url ?? "/", "http://localhost");
+    const { pathname, searchParams } = new URL(request.url ?? "/", "http://localhost");
+    const requestLatencyMs = parseLatency(searchParams.get("latency")) ?? latencyMs;
 
-    if (latencyMs > 0) await delay(latencyMs);
+    if (requestLatencyMs > 0) await delay(requestLatencyMs);
     route(request, response, pathname);
   });
 }

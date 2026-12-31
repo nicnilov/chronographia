@@ -78,4 +78,12 @@ describe("dev server latency", () => {
 
     expect(await timeRequest(`${baseUrl}/items`)).toBeGreaterThanOrEqual(latencyMs);
   });
+
+  it("lets a latency query parameter override the configured latency", async () => {
+    const baseUrl = await start();
+
+    expect(await timeRequest(`${baseUrl}/items?latency=${latencyMs}`)).toBeGreaterThanOrEqual(
+      latencyMs,
+    );
+  });
 });
