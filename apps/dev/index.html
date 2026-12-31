@@ -8,7 +8,14 @@
   <body>
     <h1>Chronographia dev page</h1>
     <p>Dev server: <span id="dev-server-status">checking...</span></p>
+    <p>
+      Add <code>?latency=1500</code> to this page's URL to delay the dev server's responses (in
+      milliseconds).
+    </p>
     <div id="timeline"></div>
+    <h2>Items</h2>
+    <p id="items-status">Loading Items...</p>
+    <ol id="items"></ol>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
