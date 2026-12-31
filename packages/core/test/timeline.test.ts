@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createTimeline,
   type DataSource,
@@ -52,6 +52,9 @@ function item(fields: { readonly id: string; readonly milestones: Milestones }):
     ...fields,
   };
 }
+
+/** First flown 1936-03-05, which is 2255 days after the default range starts. */
+const spitfire = item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } });
 
 // 1930-01-01 to 1950-01-01 UTC spans 7305 days, so one day is 100 / 7305 percent.
 const visibleRange = {
@@ -113,7 +116,7 @@ describe("Timeline Items", () => {
 
     fake.lastRequest().respond({
       items: [
-        item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } }),
+        spitfire,
         item({ id: "hurricane", milestones: { "first-flight": { date: "1940-01-01" } } }),
       ],
     });
@@ -132,7 +135,7 @@ describe("Timeline Items", () => {
     mount(fake.dataSource);
 
     fake.lastRequest().respond({
-      items: [item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } })],
+      items: [spitfire],
     });
     await settle();
 
@@ -194,7 +197,7 @@ describe("Timeline Items", () => {
 
     fake.lastRequest().respond({
       items: [
-        item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } }),
+        spitfire,
         item({ id: "mig-21bis", milestones: { "service-entry": { date: "1940-01-01" } } }),
         item({ id: "miles-m52", milestones: { "development-start": { date: "1940-01-01" } } }),
       ],
@@ -213,7 +216,7 @@ describe("Timeline Items", () => {
 
     fake.lastRequest().respond({
       items: [
-        item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } }),
+        spitfire,
         item({ id: "mystery", milestones: { "first-flight": { date: "1938-13-45" } } }),
       ],
     });
@@ -228,7 +231,7 @@ describe("Timeline Items", () => {
 
     fake.lastRequest().respond({
       items: [
-        item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } }),
+        spitfire,
         item({
           id: "mystery",
           milestones: {
@@ -313,7 +316,7 @@ describe("Destroying a Timeline", () => {
     const fake = scriptedDataSource();
     const mounted = mount(fake.dataSource);
     fake.lastRequest().respond({
-      items: [item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } })],
+      items: [spitfire],
     });
     await settle();
 
@@ -331,7 +334,7 @@ describe("Destroying a Timeline", () => {
     expect(pending.request.signal.aborted).toBe(true);
 
     pending.respond({
-      items: [item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } })],
+      items: [spitfire],
     });
     await settle();
 
@@ -349,5 +352,174 @@ describe("Destroying a Timeline", () => {
     await settle();
 
     expect(container.childNodes).toHaveLength(0);
+  });
+});
+
+describe("Panning by dragging", () => {
+  // happy-dom does no layout, so the test lays the Timeline out at a fixed width, as a browser
+  // would. At 730.5 px across the default 7305-day range, one pixel is 10 days.
+  const widthPx = 730.5;
+
+  function layOut() {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, widthPx, 400),
+    );
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function pointer(type: string, clientX: number, fields: PointerEventInit = {}) {
+    return new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 1,
+      isPrimary: true,
+      button: 0,
+      clientX,
+      clientY: 100,
+      ...fields,
+    });
+  }
+
+  function threadElement(): HTMLElement {
+    const element = container.querySelector<HTMLElement>(".chronographia-thread");
+    if (!element) throw new Error("No Thread rendered");
+    return element;
+  }
+
+  /** Drags across the Thread from one horizontal position to others, then lets go. */
+  function drag(...clientXs: number[]) {
+    const [from, ...to] = clientXs;
+    if (from === undefined) throw new Error("drag needs a starting position");
+    const target = threadElement();
+    target.dispatchEvent(pointer("pointerdown", from));
+    for (const x of to) target.dispatchEvent(pointer("pointermove", x));
+    target.dispatchEvent(pointer("pointerup", to.at(-1) ?? from));
+  }
+
+  // Dragging left by 36.5 px pans by 365 days, to 1931-01-01 to 1951-01-01. The Spitfire's
+  // 1936-03-05 is then 2255 - 365 = 1890 days after the start.
+  const spitfireAfterPanningLeft = (1890 / 7305) * 100;
+
+  async function mountWithSpitfire() {
+    layOut();
+    const fake = scriptedDataSource();
+    mount(fake.dataSource);
+    fake.lastRequest().respond({
+      items: [spitfire],
+    });
+    await settle();
+    return fake;
+  }
+
+  it("moves Items left when the viewer drags left, revealing later time", async () => {
+    await mountWithSpitfire();
+
+    drag(400, 363.5);
+
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo(spitfireAfterPanningLeft, 6);
+  });
+
+  function tickLabels(): (string | null)[] {
+    return [...container.querySelectorAll(".chronographia-axis-tick")].map(
+      (tick) => tick.textContent,
+    );
+  }
+
+  it("moves the axis ticks with the Items, adding years as they come into view", async () => {
+    await mountWithSpitfire();
+
+    drag(400, 363.5);
+
+    const ticks = [...container.querySelectorAll<HTMLElement>(".chronographia-axis-tick")];
+    expect(tickLabels().join(" ")).toBe(
+      "1931 1932 1933 1934 1935 1936 1937 1938 1939 1940 " +
+        "1941 1942 1943 1944 1945 1946 1947 1948 1949 1950 1951",
+    );
+    expect(leftPercent(ticks[0])).toBeCloseTo(0, 6);
+    // 1933-01-01 is 731 days after 1931-01-01 (1932 is a leap year).
+    expect(leftPercent(ticks[2])).toBeCloseTo((731 / 7305) * 100, 6);
+    expect(leftPercent(ticks.at(-1))).toBeCloseTo(100, 6);
+  });
+
+  it("moves Items right when the viewer drags right, following the pointer through the drag", async () => {
+    await mountWithSpitfire();
+
+    // Each move is measured from where the drag started: the last one, 73 px right, is 730 days.
+    drag(100, 110, 150, 173);
+
+    const [element] = renderedItems();
+    expect(leftPercent(element)).toBeCloseTo(((2255 + 730) / 7305) * 100, 6);
+    expect(tickLabels().slice(0, 2)).toEqual(["1929", "1930"]);
+  });
+
+  it("pans using the Items already loaded, without asking the Data Source again", async () => {
+    const fake = await mountWithSpitfire();
+
+    drag(400, 300, 200);
+    await settle();
+
+    expect(fake.requests).toHaveLength(1);
+    expect(renderedItems().map((element) => element.dataset.itemId)).toEqual(["spitfire"]);
+  });
+
+  it("stops panning when the viewer lets go", async () => {
+    await mountWithSpitfire();
+
+    drag(400, 363.5);
+    threadElement().dispatchEvent(pointer("pointermove", 0));
+
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo(spitfireAfterPanningLeft, 6);
+  });
+
+  it("stops panning when the browser cancels the pointer", async () => {
+    await mountWithSpitfire();
+
+    threadElement().dispatchEvent(pointer("pointerdown", 400));
+    threadElement().dispatchEvent(pointer("pointermove", 363.5));
+    threadElement().dispatchEvent(pointer("pointercancel", 363.5));
+    threadElement().dispatchEvent(pointer("pointermove", 0));
+
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo(spitfireAfterPanningLeft, 6);
+  });
+
+  it("does not pan when dragging with a button other than the main one", async () => {
+    await mountWithSpitfire();
+
+    threadElement().dispatchEvent(pointer("pointerdown", 400, { button: 2 }));
+    threadElement().dispatchEvent(pointer("pointermove", 300, { button: 2 }));
+
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo((2255 / 7305) * 100, 6);
+  });
+
+  it("keeps the scale the Timeline had when the drag began", async () => {
+    await mountWithSpitfire();
+
+    const target = threadElement();
+    target.dispatchEvent(pointer("pointerdown", 400));
+    // The Timeline is laid out at twice the width mid-drag; the drag keeps its starting scale.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, widthPx * 2, 400),
+    );
+    target.dispatchEvent(pointer("pointermove", 363.5));
+    target.dispatchEvent(pointer("pointerup", 363.5));
+
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo(spitfireAfterPanningLeft, 6);
+  });
+
+  it("places Items that arrive after a pan within the panned range", async () => {
+    layOut();
+    const fake = scriptedDataSource();
+    mount(fake.dataSource);
+
+    drag(400, 363.5);
+    fake.lastRequest().respond({
+      items: [spitfire],
+    });
+    await settle();
+
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo(spitfireAfterPanningLeft, 6);
   });
 });
