@@ -11,5 +11,6 @@ You implement exactly one GitHub issue (or one debugging task, or one conflictin
 - Use GLOSSARY.md vocabulary and respect the decisions in `docs/adr/`. If the work needs a decision an ADR doesn't cover, stop and report it rather than deciding silently.
 - Test behaviour, not implementation: for interaction work (pointer, drag, zoom, gestures), drive it through the public events and assert on the observable result.
 - Before reporting, run `pnpm typecheck`, `pnpm test`, `pnpm lint` and `pnpm format:check`.
-- Commit on your own branch only when the caller asks; never push, open PRs or touch `develop`.
+- Commit your work on the branch you were given, which is the integration branch when you are merging. Never push, open PRs or touch `develop`.
+- If the calling skill (for example `implement-spec`) gives a workflow for branches, commits or merges, follow it over these defaults.
 - Report: files changed, gate results, decisions you made and why, open questions.

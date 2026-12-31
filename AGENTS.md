@@ -13,7 +13,7 @@ The main session runs on Opus (`"model": "opus"` in `.claude/settings.json`), an
 
 | Agent | Model | Use for |
 | --- | --- | --- |
-| `scout` | Haiku | Finding code, mapping a ticket to files, exploration notes |
+| `scout` | Haiku | Finding code, mapping a ticket to files |
 | `checker` | Haiku | Running typecheck, test, lint and format checks, and summarising failures |
 | `implementer` | Sonnet | Routine tickets, clean merges, applying a given list of review fixes |
 | `implementer-opus` | Opus | Complex work: any of the criteria below |
@@ -28,7 +28,7 @@ Use `implementer-opus` when the work meets **any** of these:
 - A merge with conflicts.
 - A previous `implementer` attempt failed, or reported "needs implementer-opus".
 
-Otherwise use `implementer`. When unsure, use `implementer-opus`. Skills that name their own subagents (`implement-spec`'s implementer, exploration and merger subagents) follow the same table. Agents started without a named type inherit Opus. `code-review` and its reviewer subagents always stay on Opus.
+Otherwise use `implementer`. When unsure, use `implementer-opus`. When a skill asks for a subagent, follow the skill's instructions for the workflow (branches, commits, merges, where notes go); this table only picks the model. `scout` is for codebase lookups only: research, external docs and design exploration go to an agent started without a named type, which runs on Opus. Agents started without a named type inherit Opus. `code-review` and its reviewer subagents always stay on Opus.
 
 ## Agent skills
 
