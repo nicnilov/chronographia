@@ -1,4 +1,4 @@
-import type { DataSource, Item, ThreadWindow } from "@chronographia/core";
+import type { DataSource, ThreadWindow } from "@chronographia/core";
 
 export interface DevServerDataSourceOptions {
   /** Where the dev server is reached, such as "/api". */
@@ -24,8 +24,8 @@ export function createDevServerDataSource(options: DevServerDataSourceOptions): 
       // requested Thread and window are not sent.
       const response = await fetch(url("/items"), { signal });
       if (!response.ok) throw new Error(`GET /items failed with ${response.status}`);
-      const body = (await response.json()) as { items: readonly Item[] };
-      return { items: body.items };
+      // The dev server's /items body is exactly a ThreadWindow.
+      return (await response.json()) as ThreadWindow;
     },
   };
 }
