@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
-import type { Item } from "@chronographia/core";
+import type { ThreadWindow } from "@chronographia/core";
 // Relative imports use ".ts": Node runs these files directly via type stripping, with no compile step.
 import { sampleItems } from "./sample-dataset.ts";
 
@@ -34,7 +34,8 @@ function route(request: IncomingMessage, response: ServerResponse, pathname: str
   }
 
   if (request.method === "GET" && pathname === "/items") {
-    const body: { items: readonly Item[] } = { items: sampleItems };
+    // The body is exactly the ThreadWindow a Data Source answers with.
+    const body: ThreadWindow = { items: sampleItems };
     sendJson(response, 200, body);
     return;
   }

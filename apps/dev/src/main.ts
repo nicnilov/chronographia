@@ -1,4 +1,6 @@
-import { createTimeline, type Item } from "@chronographia/core";
+import { createTimeline, type DataSource } from "@chronographia/core";
+// Relative imports use ".ts": Vite bundles these files directly (bundler resolution), with no tsc emit.
+import { createDevServerDataSource, getJson } from "./dev-server-data-source.ts";
 
 function requireElement(id: string): HTMLElement {
   const element = document.getElementById(id);
@@ -6,54 +8,48 @@ function requireElement(id: string): HTMLElement {
   return element;
 }
 
-createTimeline({ container: requireElement("timeline") });
-
-// The page's own ?latency= is passed on to the dev server, so loading can be watched.
-const latency = new URLSearchParams(location.search).get("latency");
-function apiUrl(path: string): string {
-  return latency === null ? `/api${path}` : `/api${path}?latency=${encodeURIComponent(latency)}`;
-}
-
-async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(apiUrl(path));
-  if (!response.ok) throw new Error(`GET ${path} failed with ${response.status}`);
-  return (await response.json()) as T;
-}
+// The page's own ?latency= is passed on to the dev server as is, so loading can be watched.
+const latency = new URLSearchParams(location.search).get("latency") ?? undefined;
+const baseUrl = "/api";
 
 const unreachable = "unreachable (start it with `pnpm dev:server`)";
 
 const statusElement = requireElement("dev-server-status");
-getJson<{ status: string }>("/health")
+getJson(`${baseUrl}/health`)
   .then((body) => {
-    statusElement.textContent = body.status;
+    statusElement.textContent = (body as { status: string }).status;
   })
   .catch(() => {
     statusElement.textContent = unreachable;
   });
 
-function describeMilestones(item: Item): string {
-  return Object.entries(item.milestones)
-    .map(([name, historicalDate]) => `${name} ${historicalDate.date}`)
-    .join(" · ");
-}
-
+// Reports on the page how each load went, around the dev server's Data Source.
 const itemsStatusElement = requireElement("items-status");
-const itemsElement = requireElement("items");
-const startedAt = performance.now();
-getJson<{ items: Item[] }>("/items")
-  .then((body) => {
-    const elapsedMs = Math.round(performance.now() - startedAt);
-    itemsStatusElement.textContent = `Loaded ${body.items.length} Items in ${elapsedMs} ms.`;
-    itemsElement.replaceChildren(
-      ...body.items.map((item) => {
-        const itemElement = document.createElement("li");
-        const title = document.createElement("strong");
-        title.textContent = item.title;
-        itemElement.append(title, ` — ${item.description} (${describeMilestones(item)})`);
-        return itemElement;
-      }),
-    );
-  })
-  .catch(() => {
-    itemsStatusElement.textContent = `Could not load Items: dev server ${unreachable}`;
-  });
+const devServerDataSource = createDevServerDataSource({ baseUrl, latency });
+const dataSource: DataSource = {
+  async loadThread(request) {
+    const startedAt = performance.now();
+    try {
+      const threadWindow = await devServerDataSource.loadThread(request);
+      const elapsedMs = Math.round(performance.now() - startedAt);
+      const count = threadWindow.items.length;
+      itemsStatusElement.textContent = `Loaded ${count} Items in ${elapsedMs} ms.`;
+      return threadWindow;
+    } catch (error) {
+      itemsStatusElement.textContent = `Could not load Items: dev server ${unreachable}`;
+      throw error;
+    }
+  },
+};
+
+createTimeline({
+  container: requireElement("timeline"),
+  dataSource,
+  // Until Placement Milestone fallback (#5), only the first name is used, so an Item without
+  // a first flight (the MiG-21bis) is not shown yet.
+  placementMilestones: ["first-flight", "development-start"],
+  visibleRange: {
+    start: new Date("1930-01-01T00:00:00Z"),
+    end: new Date("1975-01-01T00:00:00Z"),
+  },
+});

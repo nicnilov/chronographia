@@ -1,0 +1,38 @@
+import type { DataSource, ThreadWindow } from "@chronographia/core";
+
+export interface DevServerDataSourceOptions {
+  /** Where the dev server is reached, such as "/api". */
+  readonly baseUrl: string;
+  /**
+   * Artificial latency the dev server adds to each response, in milliseconds, as the text of
+   * its `latency` query parameter. The dev server validates it.
+   */
+  readonly latency?: string | undefined;
+}
+
+/** GETs a URL and reads its JSON body, failing on a non-2xx status. */
+export async function getJson(url: string, init?: RequestInit): Promise<unknown> {
+  const response = await fetch(url, init);
+  if (!response.ok) throw new Error(`GET ${url} failed with ${response.status}`);
+  return response.json();
+}
+
+/**
+ * A Data Source backed by the dev server over HTTP. It is also the first example of how a
+ * host page connects its own backend to a Timeline.
+ */
+export function createDevServerDataSource(options: DevServerDataSourceOptions): DataSource {
+  function url(path: string): string {
+    const query =
+      options.latency === undefined ? "" : `?latency=${encodeURIComponent(options.latency)}`;
+    return `${options.baseUrl}${path}${query}`;
+  }
+
+  return {
+    async loadThread({ signal }): Promise<ThreadWindow> {
+      // The dev server has no windowed queries yet, so every request gets all Items and the
+      // requested Thread and window are not sent. The /items body is exactly a ThreadWindow.
+      return (await getJson(url("/items"), { signal })) as ThreadWindow;
+    },
+  };
+}
