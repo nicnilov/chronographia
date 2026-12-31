@@ -1,0 +1,48 @@
+# Chronographia
+
+A browser library that shows the history of how something developed (aircraft, photography, ...) as an interactive horizontal timeline. See `GLOSSARY.md` for the domain vocabulary and `docs/adr/` for design decisions.
+
+## Repository layout
+
+A pnpm-workspace TypeScript monorepo:
+
+| Path | Package | What it is |
+| --- | --- | --- |
+| `packages/core` | `@chronographia/core` | The library: the Timeline, the Data Source interface and all public types. Publishable to npm. |
+| `packages/react` | `@chronographia/react` | React adapter. Placeholder only. |
+| `apps/dev` | `@chronographia/dev` | Vite dev page for exercising the library by eye. |
+| `apps/dev-server` | `@chronographia/dev-server` | TypeScript HTTP server that serves sample data to the dev page. |
+
+## Requirements
+
+- Node 26 or later (the dev server runs TypeScript directly through Node's type stripping)
+- pnpm 12 (the version is pinned in the root `package.json`)
+
+## Install
+
+```sh
+pnpm install
+```
+
+## Test, typecheck and build
+
+```sh
+pnpm test        # Vitest in every package (core runs under happy-dom)
+pnpm typecheck   # tsc in every package
+pnpm build       # core to ESM with type declarations in packages/core/dist, and the dev page bundle
+```
+
+## Run the dev page and dev server
+
+Start each in its own terminal:
+
+```sh
+pnpm dev:server  # dev server on http://localhost:3001 (set PORT to change it)
+pnpm dev         # dev page on http://localhost:5173
+```
+
+The dev page reaches the dev server through the `/api` proxy in `apps/dev/vite.config.ts`. If the dev server runs elsewhere, set `DEV_SERVER_URL` when starting the dev page. Neither needs a build first: both use the core package's TypeScript sources directly.
+
+## Licence
+
+MIT. See `LICENSE`.
