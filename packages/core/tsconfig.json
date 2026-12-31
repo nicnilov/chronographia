@@ -3,6 +3,11 @@
   "compilerOptions": {
     "lib": ["es2023", "dom", "dom.iterable"],
     "noEmit": true,
+    // Node runs core's sources directly in the dev server, so they import each other with ".ts"
+    // and use only syntax type stripping can erase. tsc rewrites the imports to ".js" in dist.
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
+    "erasableSyntaxOnly": true,
     "types": []
   },
   "include": ["src", "test", "vitest.config.ts"]

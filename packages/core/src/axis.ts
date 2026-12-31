@@ -1,5 +1,5 @@
-import type { TimeModel } from "./time-model.js";
-import { percentAt, type VisibleRange } from "./visible-range.js";
+import type { TimeModel } from "./time-model.ts";
+import { percentAt, type VisibleRange } from "./visible-range.ts";
 
 export interface Axis {
   readonly element: HTMLElement;

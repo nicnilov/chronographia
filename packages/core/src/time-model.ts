@@ -1,4 +1,4 @@
-import type { HistoricalDate } from "./item.js";
+import type { HistoricalDate } from "./item.ts";
 
 /** A labelled mark on the axis, at a point in time. */
 export interface AxisTick {

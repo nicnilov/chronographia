@@ -1,6 +1,46 @@
-import type { Item } from "./item.js";
-import type { TimeModel } from "./time-model.js";
-import { percentAt, type VisibleRange } from "./visible-range.js";
+import type { Item } from "./item.ts";
+import { calendarTimeModel, type TimeModel } from "./time-model.ts";
+import { percentAt, type VisibleRange } from "./visible-range.ts";
+
+/**
+ * Where an Item sits on the time scale of `timeModel`: the time of its Placement Milestone,
+ * the first Milestone it has from `placementMilestones`.
+ *
+ * Returns undefined when the Item has none of the listed Milestones, or when the Time Model
+ * cannot read that Milestone's date. There is no fallback to a later listed Milestone in that
+ * case: only the first one the Item has decides where it sits.
+ */
+function placementTimeIn(
+  item: Item,
+  placementMilestones: readonly string[],
+  timeModel: TimeModel,
+): number | undefined {
+  // Object.hasOwn, so a name like "constructor" cannot match a built-in property.
+  const placement = placementMilestones
+    .map((name) => (Object.hasOwn(item.milestones, name) ? item.milestones[name] : undefined))
+    .find((milestone) => milestone !== undefined);
+  if (placement === undefined) return undefined;
+  return timeModel.timeOf(placement);
+}
+
+/**
+ * Where an Item sits on the Timeline, in milliseconds since 1970-01-01 UTC: the time of its
+ * Placement Milestone, the first Milestone it has from `placementMilestones`, read by the
+ * calendar Time Model (a date `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, at the start of that day UTC).
+ *
+ * Returns undefined when the Item has none of the listed Milestones, or when that Milestone's
+ * date cannot be read. There is no fallback to a later listed Milestone in that case: only the
+ * first one the Item has decides where it sits.
+ *
+ * The Timeline places Items with it, and a Data Source that answers windowed requests can use
+ * it to pick the Items within a window by the same rules.
+ */
+export function placementTime(
+  item: Item,
+  placementMilestones: readonly string[],
+): number | undefined {
+  return placementTimeIn(item, placementMilestones, calendarTimeModel);
+}
 
 /** A drawn Item, with the time it is placed at. */
 interface PlacedItem {
@@ -28,15 +68,9 @@ function placeItem(
   placementMilestones: readonly string[],
   timeModel: TimeModel,
 ): PlacedItem | undefined {
-  // The first listed Milestone the Item has places it. An Item with none of them has no
-  // place on the Timeline, so it is left out; the other Items are drawn as usual.
-  const placement = placementMilestones
-    .map((name) => (Object.hasOwn(item.milestones, name) ? item.milestones[name] : undefined))
-    .find((milestone) => milestone !== undefined);
-  if (placement === undefined) return undefined;
-  // If that Milestone's date cannot be read, the Item is left out too. There is no fallback
-  // to a later listed Milestone: only the first one the Item has decides where it sits.
-  const placementMs = timeModel.timeOf(placement);
+  // An Item with no Placement Milestone, or one whose date cannot be read, has no place on
+  // the Timeline, so it is left out; the other Items are drawn as usual.
+  const placementMs = placementTimeIn(item, placementMilestones, timeModel);
   if (placementMs === undefined) return undefined;
 
   const element = document.createElement("div");

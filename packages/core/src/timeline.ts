@@ -1,9 +1,9 @@
-import { createAxis } from "./axis.js";
-import type { DataSource, TimeRange } from "./data-source.js";
-import { panByDragging, zoomByWheel } from "./interaction.js";
-import { createThreadBand } from "./placement.js";
-import { calendarTimeModel } from "./time-model.js";
-import type { VisibleRange, ZoomBounds } from "./visible-range.js";
+import { createAxis } from "./axis.ts";
+import type { DataSource, TimeRange } from "./data-source.ts";
+import { panByDragging, zoomByWheel } from "./interaction.ts";
+import { createThreadBand } from "./placement.ts";
+import { calendarTimeModel } from "./time-model.ts";
+import type { VisibleRange, ZoomBounds } from "./visible-range.ts";
 
 export interface TimelineOptions {
   /** The element the Timeline mounts into. */

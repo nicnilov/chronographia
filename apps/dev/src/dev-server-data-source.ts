@@ -30,8 +30,9 @@ export function createDevServerDataSource(options: DevServerDataSourceOptions): 
 
   return {
     async loadThread({ signal }): Promise<ThreadWindow> {
-      // The dev server has no windowed queries yet, so every request gets all Items and the
-      // requested Thread and window are not sent. The /items body is exactly a ThreadWindow.
+      // The dev server answers windowed queries (see its README), but this adapter does not
+      // send the window yet, so every request gets all Items. The /items body is exactly a
+      // ThreadWindow.
       return (await getJson(url("/items"), { signal })) as ThreadWindow;
     },
   };

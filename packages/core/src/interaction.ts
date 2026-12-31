@@ -1,4 +1,4 @@
-import type { VisibleRange, ZoomBounds } from "./visible-range.js";
+import type { VisibleRange, ZoomBounds } from "./visible-range.ts";
 
 /** `root`'s layout box, or undefined while it has no width to map time across. */
 function measure(root: HTMLElement): DOMRect | undefined {

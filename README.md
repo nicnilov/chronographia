@@ -53,13 +53,15 @@ pnpm dev:server  # dev server on http://localhost:3001 (set PORT to change it)
 pnpm dev         # dev page on http://localhost:5173
 ```
 
-The dev page reaches the dev server through the `/api` proxy in `apps/dev/vite.config.ts`. If the dev server runs elsewhere, set `DEV_SERVER_URL` when starting the dev page. Neither needs a build first: both use the core package's TypeScript sources directly.
+The dev page reaches the dev server through the `/api` proxy in `apps/dev/vite.config.ts`. If the dev server runs elsewhere, set `DEV_SERVER_URL` when starting the dev page. Neither needs a build first: both use the core package's TypeScript sources directly. The dev server's endpoints are described in `apps/dev-server/README.md`.
 
 ## Placing Items
 
 `createTimeline` takes `placementMilestones`, an ordered list of Milestone names chosen by the data author. Each Item is placed at the first of those Milestones it has. For example, with `["development-start", "first-flight"]` an aircraft is placed at its development start, or at its first flight when it has no development start.
 
 An Item with none of the listed Milestones is not drawn. Nor is an Item whose first listed Milestone has a date that can't be read: there is no fallback to a later Milestone in the list, even one with a readable date. The rest of the Timeline is drawn as usual.
+
+`placementTime(item, placementMilestones)` from `@chronographia/core` applies these rules to one Item. A Data Source that answers windowed requests can use it to choose the Items within a window just as the Timeline places them. The dev server does: see `apps/dev-server/README.md`.
 
 ## Publishing
 
