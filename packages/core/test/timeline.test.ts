@@ -3,6 +3,7 @@ import {
   createTimeline,
   type DataSource,
   type Item,
+  type Milestones,
   type ThreadRequest,
   type ThreadWindow,
   type Timeline,
@@ -42,13 +43,13 @@ function settle(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-function item(id: string, milestones: Item["milestones"]): Item {
+/** An Item with the given id and Milestones; its other fields are derived from the id. */
+function item(fields: { readonly id: string; readonly milestones: Milestones }): Item {
   return {
-    id,
-    title: `Title of ${id}`,
-    imageUrl: `https://example.test/${id}.png`,
-    description: `Description of ${id}`,
-    milestones,
+    title: `Title of ${fields.id}`,
+    imageUrl: `https://example.test/${fields.id}.png`,
+    description: `Description of ${fields.id}`,
+    ...fields,
   };
 }
 
@@ -111,8 +112,8 @@ describe("Timeline Items", () => {
 
     fake.lastRequest().respond({
       items: [
-        item("spitfire", { "first-flight": { date: "1936-03-05" } }),
-        item("hurricane", { "first-flight": { date: "1940-01-01" } }),
+        item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } }),
+        item({ id: "hurricane", milestones: { "first-flight": { date: "1940-01-01" } } }),
       ],
     });
     await settle();
@@ -130,7 +131,7 @@ describe("Timeline Items", () => {
     mount(fake.dataSource);
 
     fake.lastRequest().respond({
-      items: [item("spitfire", { "first-flight": { date: "1936-03-05" } })],
+      items: [item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } })],
     });
     await settle();
 
@@ -149,9 +150,12 @@ describe("Timeline Items", () => {
 
     fake.lastRequest().respond({
       items: [
-        item("spitfire", {
-          "first-flight": { date: "1936-03-05" },
-          "development-start": { date: "1940-01-01" },
+        item({
+          id: "spitfire",
+          milestones: {
+            "first-flight": { date: "1936-03-05" },
+            "development-start": { date: "1940-01-01" },
+          },
         }),
       ],
     });
@@ -215,7 +219,7 @@ describe("Destroying a Timeline", () => {
     const fake = scriptedDataSource();
     const mounted = mount(fake.dataSource);
     fake.lastRequest().respond({
-      items: [item("spitfire", { "first-flight": { date: "1936-03-05" } })],
+      items: [item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } })],
     });
     await settle();
 
@@ -232,7 +236,9 @@ describe("Destroying a Timeline", () => {
     mounted.destroy();
     expect(pending.request.signal.aborted).toBe(true);
 
-    pending.respond({ items: [item("spitfire", { "first-flight": { date: "1936-03-05" } })] });
+    pending.respond({
+      items: [item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } })],
+    });
     await settle();
 
     expect(container.childNodes).toHaveLength(0);
