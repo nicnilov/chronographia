@@ -122,9 +122,9 @@ describe("dev server windowed queries", () => {
   async function idsWithin(
     from: string,
     to: string,
-    placementMilestones: readonly string[],
+    milestoneKinds: readonly string[],
   ): Promise<string[]> {
-    const result = await getItems(baseUrl, { from, to, placement: placementMilestones });
+    const result = await getItems(baseUrl, { from, to, milestoneKind: milestoneKinds });
     expect(result.status).toBe(200);
     return result.ids ?? [];
   }
@@ -138,7 +138,7 @@ describe("dev server windowed queries", () => {
     ).toEqual(["spitfire-mk-ix", "spitfire-mk-xiv", "seafire", "seafire-f-xv", "miles-m52"]);
   });
 
-  it("places each Item by the first Milestone it has from the Placement Milestone list", async () => {
+  it("places each Item by the first Milestone it has in the order of the Milestone kinds", async () => {
     // The Hurricane and Bf 109 first flew in 1935 but were started in 1934, so the order of the
     // list decides whether they are placed in 1935.
     expect(
@@ -157,6 +157,18 @@ describe("dev server windowed queries", () => {
     expect(await idsWithin("1940-01-01", "1945-01-01", ["development-start"])).toEqual([
       "miles-m52",
     ]);
+  });
+
+  it("places an Item with none of the higher-priority kinds by the first declared kind it has", async () => {
+    // The MiG-21bis has only a service entry, in 1972.
+    expect(
+      await idsWithin("1970-01-01", "1975-01-01", [
+        "development-start",
+        "first-flight",
+        "service-entry",
+        "retired",
+      ]),
+    ).toEqual(["mig-21bis"]);
   });
 
   it("does not fall back past the first Milestone an Item has", async () => {
@@ -186,11 +198,11 @@ describe("dev server windowed queries", () => {
   });
 
   it.each([
-    ["only a start", "from=1940-01-01&placement=first-flight"],
-    ["only an end", "to=1945-01-01&placement=first-flight"],
-    ["an unreadable start", "from=soon&to=1945-01-01&placement=first-flight"],
-    ["an end before its start", "from=1945-01-01&to=1940-01-01&placement=first-flight"],
-    ["no Placement Milestone list", "from=1940-01-01&to=1945-01-01"],
+    ["only a start", "from=1940-01-01&milestoneKind=first-flight"],
+    ["only an end", "to=1945-01-01&milestoneKind=first-flight"],
+    ["an unreadable start", "from=soon&to=1945-01-01&milestoneKind=first-flight"],
+    ["an end before its start", "from=1945-01-01&to=1940-01-01&milestoneKind=first-flight"],
+    ["no Milestone kinds", "from=1940-01-01&to=1945-01-01"],
   ])("rejects a window with %s", async (_, query) => {
     const response = await fetch(`${baseUrl}/items?${query}`);
 
@@ -223,12 +235,48 @@ describe("dev server windowed queries over a given dataset", () => {
     const baseUrl = await start({ dataset: { items, relations: [] } });
 
     const response = await fetch(
-      `${baseUrl}/items?from=1940-01-01&to=1945-01-01&placement=first-flight&placement=development-start`,
+      `${baseUrl}/items?from=1940-01-01&to=1945-01-01&milestoneKind=first-flight&milestoneKind=development-start`,
     );
 
     expect(response.status).toBe(200);
     const body = (await response.json()) as { items: Item[] };
     expect(body.items.map((item) => item.id)).toEqual(["missing-first"]);
+  });
+});
+
+describe("dev server data", () => {
+  // Data is checked when it is written, by the typecheck, so the server assumes it is valid and
+  // serves it as it is (ADR-0003). These Items break the rule, so they get past the types.
+  const broken = [
+    { id: "no-milestone", title: "", imageUrl: "", description: "", milestones: {} },
+    {
+      id: "undeclared",
+      title: "",
+      imageUrl: "",
+      description: "",
+      milestones: { "not-declared": { date: "1941-01-01" } },
+    },
+  ] as unknown as DatasetItem[];
+
+  it("serves Items as they are, without checking them", async () => {
+    const baseUrl = await start({ dataset: { items: broken, relations: [] } });
+
+    const { status, body } = await getItems(baseUrl, {});
+
+    expect(status).toBe(200);
+    expect(body.items).toEqual(broken);
+  });
+
+  it("places no Item without a usable Milestone in a window, and still answers", async () => {
+    const baseUrl = await start({ dataset: { items: broken, relations: [] } });
+
+    const result = await getItems(baseUrl, {
+      from: "1940-01-01",
+      to: "1945-01-01",
+      milestoneKind: "first-flight",
+    });
+
+    expect(result).toMatchObject({ status: 200, ids: [] });
   });
 });
 
@@ -249,7 +297,7 @@ describe("dev server Lineage queries", () => {
       lineageRelation: "variant-of",
       from: "1942-01-01",
       to: "1945-01-01",
-      placement: "first-flight",
+      milestoneKind: "first-flight",
     });
 
     expect(status).toBe(200);

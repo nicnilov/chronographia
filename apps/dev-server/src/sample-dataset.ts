@@ -5,11 +5,26 @@ import type { HistoricalDate, Item } from "@chronographia/core";
 // Dates gain a precision. Later tickets add Tags and Item Details, and serve Relations.
 
 /**
- * An Item as the dev server holds it. `root` is false for an Item that is only a member of
- * another Lineage; without it, the Item is a Lineage Root. It moves into the core package's Item
- * when the library starts using it.
+ * The Milestone kinds the sample dataset uses, in the placement priority order the dev page
+ * declares them in. Every sample Item is typed against them, so an Item with no Milestone, or
+ * with a kind not listed here, fails `pnpm typecheck`: the data is checked when it is written,
+ * and the server serves it without checking it (ADR-0003).
  */
-export interface DatasetItem extends Item {
+export const sampleMilestoneKinds = [
+  "development-start",
+  "first-flight",
+  "service-entry",
+  "retired",
+] as const;
+
+export type SampleMilestoneKind = (typeof sampleMilestoneKinds)[number];
+
+/**
+ * An Item as the dev server holds it, with Milestones of the declared kinds `Kind`. `root` is
+ * false for an Item that is only a member of another Lineage; without it, the Item is a Lineage
+ * Root. It moves into the core package's Item when the library starts using it.
+ */
+export interface DatasetItem<Kind extends string = string> extends Item<Kind> {
   readonly root?: boolean;
 }
 
@@ -32,7 +47,7 @@ function placeholderImage(title: string): string {
   return `https://placehold.co/320x200?text=${encodeURIComponent(title)}`;
 }
 
-export const sampleItems: readonly DatasetItem[] = [
+export const sampleItems: readonly DatasetItem<SampleMilestoneKind>[] = [
   {
     id: "spitfire",
     title: "Supermarine Spitfire",
@@ -291,10 +306,13 @@ export const sampleRelations: readonly DatasetRelation[] = [
   { from: "tu-104", to: "tu-16", kind: "derived-from" },
 ];
 
-/** The Items served and the Relations between them. */
-export interface Dataset {
-  readonly items: readonly DatasetItem[];
+/** The Items served, with Milestones of the declared kinds `Kind`, and the Relations between them. */
+export interface Dataset<Kind extends string = string> {
+  readonly items: readonly DatasetItem<Kind>[];
   readonly relations: readonly DatasetRelation[];
 }
 
-export const sampleDataset: Dataset = { items: sampleItems, relations: sampleRelations };
+export const sampleDataset: Dataset<SampleMilestoneKind> = {
+  items: sampleItems,
+  relations: sampleRelations,
+};

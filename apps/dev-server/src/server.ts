@@ -19,7 +19,8 @@ export interface DevServerOptions {
   latencyMs?: number;
   /**
    * The Items served, in dataset order, and the Relations between them, which Lineages are worked
-   * out from. Defaults to the sample aviation dataset.
+   * out from. Defaults to the sample aviation dataset. It is served as it is: its types check it
+   * where it is written, and the server never does (ADR-0003).
    */
   dataset?: Dataset;
 }
@@ -43,8 +44,8 @@ export function parseLatency(value: string | null | undefined): number | undefin
 interface WindowQuery {
   /** Included at its start, excluded at its end. */
   readonly window: TimeRange;
-  /** The Timeline's Placement Milestone list, in order of preference. */
-  readonly placementMilestones: readonly string[];
+  /** The Milestone kinds declared on the Timeline, in placement priority order. */
+  readonly milestoneKinds: readonly string[];
 }
 
 /** Why a query was rejected. */
@@ -63,9 +64,9 @@ function parseBound(value: string): Date | undefined {
 }
 
 /**
- * Reads a windowed query from `from`, `to` and repeated `placement` parameters. Returns
+ * Reads a windowed query from `from`, `to` and repeated `milestoneKind` parameters. Returns
  * undefined when the request names no window, so the whole Thread is served, and an
- * InvalidQuery when the window or the Placement Milestone list is missing or invalid.
+ * InvalidQuery when the window or the Milestone kinds are missing or invalid.
  */
 function parseWindowQuery(searchParams: URLSearchParams): WindowQuery | InvalidQuery | undefined {
   const from = searchParams.get("from");
@@ -78,20 +79,24 @@ function parseWindowQuery(searchParams: URLSearchParams): WindowQuery | InvalidQ
     return { error: "from and to must be dates that can be read" };
   }
   if (end < start) return { error: "from must not be after to" };
-  const placementMilestones = searchParams.getAll("placement");
-  if (placementMilestones.length === 0) {
-    return { error: "a window needs at least one Placement Milestone name" };
+  const milestoneKinds = searchParams.getAll("milestoneKind");
+  if (milestoneKinds.length === 0) {
+    return {
+      error:
+        "a window needs at least one milestoneKind parameter, such as milestoneKind=first-flight",
+    };
   }
-  return { window: { start, end }, placementMilestones };
+  return { window: { start, end }, milestoneKinds };
 }
 
 /** The Items whose Placement Milestone falls within the window, in dataset order. */
-function itemsWithin(items: readonly Item[], { window, placementMilestones }: WindowQuery): Item[] {
+function itemsWithin(items: readonly Item[], { window, milestoneKinds }: WindowQuery): Item[] {
   const startMs = window.start.getTime();
   const endMs = window.end.getTime();
   return items.filter((item) => {
-    // Placed by the core package's own rules, so the server and the Timeline agree.
-    const placementMs = placementTime(item, placementMilestones);
+    // Placed by the core package's own rules, so the server and the Timeline agree. An Item with
+    // no usable Milestone, which the dataset's types rule out, is in no window.
+    const placementMs = placementTime(item, milestoneKinds);
     return placementMs !== undefined && placementMs >= startMs && placementMs < endMs;
   });
 }
