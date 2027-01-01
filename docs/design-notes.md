@@ -20,6 +20,6 @@ _2027-01-02, the user, discussing #89._
 Each host picks its own data store: an SQL database, a NoSQL store, or JSON files with custom code. The store decides how hard the host's side of the Data Source is to build, clustering included. The aviation history website is the host that motivates the library, so its backend is the main case to design for. Any other host should still be able to build the contract with little effort.
 
 - **Constraints on #89:** judge each candidate loading and clustering contract first against the aviation host's backend, then against SQL, a document store and flat files in general.
-- **Open:** the aviation host's store is not recorded in the repo. #1 leaves that website and its production backend out of scope, but its store is an input to #89.
+- **Open, the aviation host's store:** #1 leaves that website and its production backend out of scope, but its store is an input to #89. The user leans towards Postgres, because the data is updated over time. The alternative they're weighing: Postgres only for preparing the data, exporting JSON bundles that the site serves as static files, which makes deployment much simpler. Either database could instead be a single-file SQL store such as SQLite. If it's bundles, the contract must map every request to a finite set of files prepared ahead of time, and Filters are the hard part. #89 designs for the static case, which keeps the live database case possible.
 - **Dev server:** it keeps its in-memory dataset unless a prototype needs a real store.
 - **Resolved by:** #89.
