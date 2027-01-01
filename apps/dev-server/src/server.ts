@@ -224,8 +224,8 @@ function route(
 
   const slugPrefix = "/items/by-slug/";
   if (request.method === "GET" && pathname.startsWith(slugPrefix)) {
-    // A dev page convenience: its URLs name Items by slug, and it turns a slug into the Item, and
-    // so its id, here. Every Data Source request carries ids.
+    // The dev page's URLs name Items by slug. It turns a slug into an id here, so every Data
+    // Source request carries ids.
     let slug: string;
     try {
       slug = decodeURIComponent(pathname.slice(slugPrefix.length));

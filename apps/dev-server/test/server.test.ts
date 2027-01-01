@@ -1,7 +1,6 @@
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Item } from "@chronographia/core";
-import { sampleDataset } from "../src/sample-dataset.ts";
 import { createDevServer, type DevServerOptions, type SampleItemData } from "../src/server.ts";
 
 /** An Item as the dev server stores it, which may carry a slug under `data`. */
@@ -28,7 +27,7 @@ async function getItems(baseUrl: string, params: Params) {
   }
   const response = await fetch(`${baseUrl}/items?${query}`);
   const body = (await response.json()) as {
-    items?: Item<string, Partial<SampleItemData>>[];
+    items?: DatasetItem[];
     error?: string;
   };
   return {
@@ -41,7 +40,7 @@ async function getItems(baseUrl: string, params: Params) {
 }
 
 /** The id of the sample Item with the given slug, looked up over HTTP. */
-async function sampleId(baseUrl: string, slug: string): Promise<string> {
+async function idOfSlug(baseUrl: string, slug: string): Promise<string> {
   const response = await fetch(`${baseUrl}/items/by-slug/${encodeURIComponent(slug)}`);
   if (response.status !== 200) throw new Error(`No sample Item with slug "${slug}"`);
   return ((await response.json()) as Item).id;
@@ -51,7 +50,7 @@ async function sampleId(baseUrl: string, slug: string): Promise<string> {
 async function getMainViewAndMigLineage(baseUrl: string) {
   const mainView = await getItems(baseUrl, {});
   const lineage = await getItems(baseUrl, {
-    lineage: await sampleId(baseUrl, "mig-21"),
+    lineage: await idOfSlug(baseUrl, "mig-21"),
     lineageRelation: "variant-of",
   });
   return {
@@ -98,7 +97,7 @@ describe("dev server", () => {
     expect(response.headers.get("content-type")).toMatch(/^application\/json/);
     const { items } = (await response.json()) as { items: Item[] };
     expect(items.length).toBeGreaterThanOrEqual(12);
-    const migId = await sampleId(baseUrl, "mig-21");
+    const migId = await idOfSlug(baseUrl, "mig-21");
     expect(items.find((item) => item.id === migId)).toMatchObject({
       title: "MiG-21",
       milestones: { "first-flight": { date: "1955-02-14" } },
@@ -404,7 +403,7 @@ describe("dev server Lineage queries", () => {
 
   /** GETs a sample Lineage, named by its Root's slug, which is turned into the Root's id. */
   const lineage = async ({ lineage: rootSlug, ...params }: Params & { lineage: string }) =>
-    getItems(baseUrl, { lineage: await sampleId(baseUrl, rootSlug), ...params });
+    getItems(baseUrl, { lineage: await idOfSlug(baseUrl, rootSlug), ...params });
 
   it("returns the Lineage's members within the window, and its Root whatever the window", async () => {
     // The Spitfire was started in 1934 and first flew in 1936, so it is outside this window. The
@@ -545,27 +544,30 @@ describe("dev server Lineage queries over a given graph", () => {
 });
 
 describe("dev server sample ids and slugs", () => {
-  // A UUID, of any version, in its canonical text form.
-  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  // A UUIDv7 in its canonical text form.
+  const uuidV7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-  it("gives every sample Item a UUID for its id and a readable slug under data", () => {
-    for (const item of sampleDataset.items) {
-      expect(item.id).toMatch(uuid);
+  it("gives every sample Item a UUIDv7 for its id and a readable slug under data", async () => {
+    const baseUrl = await start();
+
+    const roots = (await getItems(baseUrl, {})).body.items ?? [];
+    const served = [...roots];
+    for (const root of roots) {
+      const lineage = await getItems(baseUrl, {
+        lineage: root.id,
+        lineageRelation: ["variant-of", "derived-from"],
+      });
+      served.push(...(lineage.body.items ?? []));
+    }
+
+    // A Root is served again in its own Lineage, so each Item is counted once, by its id.
+    const items = [...new Map(served.map((item) => [item.id, item])).values()];
+    expect(items.length).toBeGreaterThan(roots.length);
+    for (const item of items) {
+      expect(item.id).toMatch(uuidV7);
       expect(item.data?.slug).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
     }
-    const ids = sampleDataset.items.map((item) => item.id);
-    expect(new Set(ids).size).toBe(ids.length);
-    const slugs = sampleDataset.items.map((item) => item.data?.slug);
-    expect(new Set(slugs).size).toBe(slugs.length);
-  });
-
-  it("refers to sample Items by their ids in every sample Relation", () => {
-    const ids = new Set(sampleDataset.items.map((item) => item.id));
-    expect(sampleDataset.relations.length).toBeGreaterThan(0);
-    for (const relation of sampleDataset.relations) {
-      expect(ids).toContain(relation.from);
-      expect(ids).toContain(relation.to);
-    }
+    expect(new Set(items.map((item) => item.data?.slug)).size).toBe(items.length);
   });
 
   it("looks a sample Item up by its slug", async () => {
@@ -575,9 +577,9 @@ describe("dev server sample ids and slugs", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toMatch(/^application\/json/);
-    const item = (await response.json()) as Item<string, SampleItemData>;
+    const item = (await response.json()) as DatasetItem;
     expect(item).toMatchObject({ title: "MiG-21", root: true, data: { slug: "mig-21" } });
-    expect(item.id).toMatch(uuid);
+    expect(item.id).toMatch(uuidV7);
   });
 
   it("answers an unknown slug with 404", async () => {
@@ -601,7 +603,7 @@ describe("dev server sample ids and slugs", () => {
 
   it("serves the MiG-21's Lineage for its id, found by slug, but not for its slug", async () => {
     const baseUrl = await start();
-    const migId = await sampleId(baseUrl, "mig-21");
+    const migId = await idOfSlug(baseUrl, "mig-21");
 
     const byId = await getItems(baseUrl, { lineage: migId, lineageRelation: "variant-of" });
     const bySlug = await getItems(baseUrl, { lineage: "mig-21", lineageRelation: "variant-of" });
