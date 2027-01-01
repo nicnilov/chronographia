@@ -5,13 +5,16 @@ Until now the Timeline was configured with an ordered list of Placement Mileston
 - The Timeline configuration declares every Milestone kind in one ordered list, and the order is the placement priority.
 - An Item may only use declared kinds, and must have at least one Milestone.
 
-A valid Item therefore always has a Placement Milestone. The rule is enforced where the data is made, through core's types and the dev server's dataset check, not by runtime validation in the Timeline.
+A valid Item therefore always has a Placement Milestone.
+
+The rule is checked when data is inserted, and never when it is served. Whatever stores the data assumes it is valid: checking it at startup or on every request would soon cost too much. The library states the rule in its types. The dev server's dataset is checked by the typecheck when it is written, and the server serves it without validating it. The Timeline does no runtime validation either.
 
 ## Considered Options
 
 - **Fall back to the earliest of the Item's other Milestones** when it has none of the configured ones. Rejected: undeclared kinds would get an arbitrary priority, and a misspelt kind would go unnoticed.
 - **Fall back to the order the data lists Milestones in.** Rejected: it depends on key order in the data.
-- **Draw an Item with no usable Milestone at a visibly wrong place**, so it gets noticed and fixed. This would still be better than hiding it. Not needed once the types and the data check rule such Items out, but the Timeline must still not crash on one.
+- **Validate the data where it is served**, at dev-server startup or per request. Rejected: the cost grows with the data, and the check belongs where the data comes in.
+- **Draw an Item with no usable Milestone at a visibly wrong place**, so it gets noticed and fixed. This would still be better than hiding it. Not needed while data is checked on insert, but the Timeline must still not crash on such an Item.
 
 ## Consequences
 
