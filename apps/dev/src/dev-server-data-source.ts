@@ -8,6 +8,14 @@ export interface DevServerDataSourceOptions {
    * its `latency` query parameter. The dev server validates it.
    */
   readonly latency?: string | undefined;
+  /**
+   * The id of a Lineage Root, as the text of the dev server's `lineage` query parameter. When
+   * given, every request is for that Lineage instead of every Item. A stand-in until the
+   * Timeline asks for Lineage Threads itself; the dev server validates it.
+   */
+  readonly lineage?: string | undefined;
+  /** The Relation kinds sent as Lineage Relations with a `lineage`. */
+  readonly lineageRelationKinds?: readonly string[];
 }
 
 /** GETs a URL and reads its JSON body, failing on a non-2xx status. */
@@ -23,16 +31,21 @@ export async function getJson(url: string, init?: RequestInit): Promise<unknown>
  */
 export function createDevServerDataSource(options: DevServerDataSourceOptions): DataSource {
   function url(path: string): string {
-    const query =
-      options.latency === undefined ? "" : `?latency=${encodeURIComponent(options.latency)}`;
-    return `${options.baseUrl}${path}${query}`;
+    const query = new URLSearchParams();
+    if (options.latency !== undefined) query.set("latency", options.latency);
+    if (options.lineage !== undefined) {
+      query.set("lineage", options.lineage);
+      for (const kind of options.lineageRelationKinds ?? []) query.append("lineageRelation", kind);
+    }
+    const search = query.toString();
+    return `${options.baseUrl}${path}${search === "" ? "" : `?${search}`}`;
   }
 
   return {
     async loadThread({ signal }): Promise<ThreadWindow> {
       // The dev server answers windowed queries (see its README), but this adapter does not
-      // send the window yet, so every request gets all Items. The /items body is exactly a
-      // ThreadWindow.
+      // send the window yet, so every request gets all Items, or the whole Lineage. The /items
+      // body is exactly a ThreadWindow.
       return (await getJson(url("/items"), { signal })) as ThreadWindow;
     },
   };

@@ -1,6 +1,7 @@
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Item } from "@chronographia/core";
+import type { DatasetItem } from "../src/sample-dataset.ts";
 import { createDevServer, type DevServerOptions } from "../src/server.ts";
 
 let server: ReturnType<typeof createDevServer> | undefined;
@@ -121,11 +122,12 @@ describe("dev server windowed queries", () => {
   }
 
   it("returns only the Items placed within the window", async () => {
-    // Seafire: no development start, first flight 1942-01-01. Miles M.52: development start
-    // 1943-01-01, never flew. Every other Item is placed before 1940 or after 1945.
+    // Spitfire Mk IX, Mk XIV, Seafire and Seafire F Mk XV: no development start, first flights
+    // 1942 to 1944. Miles M.52: development start 1943-01-01, never flew. Every other Item is
+    // placed before 1940 or after 1945.
     expect(
       await idsWithin("1940-01-01", "1945-01-01", ["development-start", "first-flight"]),
-    ).toEqual(["seafire", "miles-m52"]);
+    ).toEqual(["spitfire-mk-ix", "spitfire-mk-xiv", "seafire", "seafire-f-xv", "miles-m52"]);
   });
 
   it("places each Item by the first Milestone it has from the Placement Milestone list", async () => {
@@ -138,7 +140,12 @@ describe("dev server windowed queries", () => {
       await idsWithin("1935-01-01", "1936-01-01", ["development-start", "first-flight"]),
     ).toEqual([]);
     // With only one name listed, an Item without that Milestone is placed nowhere.
-    expect(await idsWithin("1940-01-01", "1945-01-01", ["first-flight"])).toEqual(["seafire"]);
+    expect(await idsWithin("1940-01-01", "1945-01-01", ["first-flight"])).toEqual([
+      "spitfire-mk-ix",
+      "spitfire-mk-xiv",
+      "seafire",
+      "seafire-f-xv",
+    ]);
     expect(await idsWithin("1940-01-01", "1945-01-01", ["development-start"])).toEqual([
       "miles-m52",
     ]);
@@ -214,5 +221,142 @@ describe("dev server windowed queries over a given dataset", () => {
     expect(response.status).toBe(200);
     const body = (await response.json()) as { items: Item[] };
     expect(body.items.map((item) => item.id)).toEqual(["missing-first"]);
+  });
+});
+
+describe("dev server Lineage queries", () => {
+  let baseUrl: string;
+
+  beforeEach(async () => {
+    baseUrl = await start();
+  });
+
+  /** GETs /items for a Lineage; returns the response status and the Item ids. */
+  async function lineage(query: Record<string, string | readonly string[]>) {
+    const params = new URLSearchParams();
+    for (const [name, value] of Object.entries(query)) {
+      for (const each of typeof value === "string" ? [value] : value) params.append(name, each);
+    }
+    const response = await fetch(`${baseUrl}/items?${params}`);
+    const body = (await response.json()) as { items?: Item[]; error?: string };
+    return { status: response.status, ids: body.items?.map((item) => item.id), body };
+  }
+
+  it("returns the Lineage's members within the window, and its Root whatever the window", async () => {
+    // The Spitfire was started in 1934 and first flew in 1936, so it is outside this window. The
+    // Mk IX (1942) and Mk XIV (1943) are inside it, and the F Mk 24 (1946) is not.
+    const { status, ids } = await lineage({
+      lineage: "spitfire",
+      lineageRelation: "variant-of",
+      from: "1942-01-01",
+      to: "1945-01-01",
+      placement: "first-flight",
+    });
+
+    expect(status).toBe(200);
+    expect(ids).toEqual(["spitfire", "spitfire-mk-ix", "spitfire-mk-xiv", "seafire"]);
+  });
+
+  it("includes another Lineage Root it reaches, but not that Root's members", async () => {
+    // The Seafire is a Root and a variant of the Spitfire. Its own variants, the Seafire F Mk XV
+    // and F Mk 47, belong only to the Seafire's Lineage.
+    expect(await lineage({ lineage: "spitfire", lineageRelation: "variant-of" })).toMatchObject({
+      status: 200,
+      ids: ["spitfire", "spitfire-mk-ix", "spitfire-mk-xiv", "spitfire-f-24", "seafire"],
+    });
+    expect(await lineage({ lineage: "seafire", lineageRelation: "variant-of" })).toMatchObject({
+      status: 200,
+      ids: ["seafire", "seafire-f-xv", "seafire-f-47"],
+    });
+  });
+
+  it("follows only the Relation kinds the request names as Lineage Relations", async () => {
+    // The Tu-104 airliner is derived-from the Tu-16 bomber, not a variant-of it.
+    expect(await lineage({ lineage: "tu-16", lineageRelation: "variant-of" })).toMatchObject({
+      ids: ["tu-16"],
+    });
+    expect(await lineage({ lineage: "tu-16", lineageRelation: "derived-from" })).toMatchObject({
+      ids: ["tu-16", "tu-104"],
+    });
+    expect(
+      await lineage({ lineage: "spitfire", lineageRelation: ["derived-from", "variant-of"] }),
+    ).toMatchObject({
+      ids: ["spitfire", "spitfire-mk-ix", "spitfire-mk-xiv", "spitfire-f-24", "seafire"],
+    });
+  });
+
+  it.each([
+    ["no Lineage Relation kind", { lineage: "spitfire" }, 400],
+    ["an unknown Root", { lineage: "no-such-item", lineageRelation: "variant-of" }, 404],
+    ["an Item that is not a Root", { lineage: "mig-21bis", lineageRelation: "variant-of" }, 400],
+    [
+      "an invalid window",
+      { lineage: "spitfire", lineageRelation: "variant-of", from: "1940-01-01" },
+      400,
+    ],
+  ])("rejects a Lineage with %s", async (_, query, status) => {
+    const result = await lineage(query);
+
+    expect(result.status).toBe(status);
+    expect(result.body).toMatchObject({ error: expect.any(String) });
+  });
+});
+
+describe("dev server Lineage queries over a given graph", () => {
+  function item(id: string, root?: boolean): DatasetItem {
+    return {
+      id,
+      title: id,
+      imageUrl: "",
+      description: "",
+      milestones: { "first-flight": { date: "1950-01-01" } },
+      ...(root === undefined ? {} : { root }),
+    };
+  }
+
+  async function lineageIds(baseUrl: string, root: string): Promise<string[]> {
+    const response = await fetch(`${baseUrl}/items?lineage=${root}&lineageRelation=variant-of`);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { items: Item[] };
+    return body.items.map((each) => each.id);
+  }
+
+  it("finishes on a cycle of Lineage Relations", async () => {
+    // a and b are each a variant of the other, and a is also a variant of the Root.
+    const items = [item("root"), item("a", false), item("b", false)];
+    const relations = [
+      { from: "a", to: "root", kind: "variant-of" },
+      { from: "b", to: "a", kind: "variant-of" },
+      { from: "a", to: "b", kind: "variant-of" },
+      { from: "root", to: "b", kind: "variant-of" },
+    ];
+
+    const baseUrl = await start({ items, relations });
+
+    expect(await lineageIds(baseUrl, "root")).toEqual(["root", "a", "b"]);
+  });
+
+  it("serves an Item reached along several paths once, and in each Lineage it belongs to", async () => {
+    // The hybrid draws on both the left and right branches, which are variants of one Root. It
+    // is also a variant of a second Root.
+    const items = [
+      item("root"),
+      item("left", false),
+      item("right", false),
+      item("hybrid", false),
+      item("other-root", true),
+    ];
+    const relations = [
+      { from: "left", to: "root", kind: "variant-of" },
+      { from: "right", to: "root", kind: "variant-of" },
+      { from: "hybrid", to: "left", kind: "variant-of" },
+      { from: "hybrid", to: "right", kind: "variant-of" },
+      { from: "hybrid", to: "other-root", kind: "variant-of" },
+    ];
+
+    const baseUrl = await start({ items, relations });
+
+    expect(await lineageIds(baseUrl, "root")).toEqual(["root", "left", "right", "hybrid"]);
+    expect(await lineageIds(baseUrl, "other-root")).toEqual(["hybrid", "other-root"]);
   });
 });
