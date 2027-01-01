@@ -1,7 +1,7 @@
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Item } from "@chronographia/core";
-import { createDevServer, type DatasetItem, type DevServerOptions } from "../src/server.ts";
+import { createDevServer, type DevServerOptions } from "../src/server.ts";
 
 let server: ReturnType<typeof createDevServer> | undefined;
 
@@ -25,6 +25,17 @@ async function getItems(baseUrl: string, params: Params) {
   const response = await fetch(`${baseUrl}/items?${query}`);
   const body = (await response.json()) as { items?: Item[]; error?: string };
   return { status: response.status, ids: body.items?.map((item) => item.id), body };
+}
+
+/** The Main View and the MiG-21's Lineage of `variant-of` versions, fetched separately. */
+async function getMainViewAndMigLineage(baseUrl: string) {
+  const mainView = await getItems(baseUrl, {});
+  const lineage = await getItems(baseUrl, { lineage: "mig-21", lineageRelation: "variant-of" });
+  return {
+    mainView,
+    lineage,
+    items: [...(mainView.body.items ?? []), ...(lineage.body.items ?? [])],
+  };
 }
 
 afterEach(async () => {
@@ -70,9 +81,56 @@ describe("dev server", () => {
     });
   });
 
+  it("serves only the Lineage Roots for the Main View, so the MiG-21 appears once and its versions don't", async () => {
+    const { status, body } = await getItems(baseUrl, {});
+
+    expect(status).toBe(200);
+    const items = body.items ?? [];
+    expect(items.filter((item) => item.id === "mig-21")).toHaveLength(1);
+    const ids = items.map((item) => item.id);
+    for (const member of ["mig-21f-13", "mig-21pf", "mig-21mf", "mig-21bis", "spitfire-mk-ix"]) {
+      expect(ids).not.toContain(member);
+    }
+    // The Seafire is a Root of its own, as well as a member of the Spitfire's Lineage.
+    expect(ids).toEqual(expect.arrayContaining(["spitfire", "seafire"]));
+    expect(items.every((item) => item.root === true)).toBe(true);
+  });
+
+  it("serves only the Lineage Roots placed within a Main View window", async () => {
+    // The MiG-21 (1955), F-4 (1958) and Tu-104 (1955) first flew in this window, and so did the
+    // MiG-21F-13 (1958), which is only a version of the MiG-21.
+    const { status, ids } = await getItems(baseUrl, {
+      from: "1955-01-01",
+      to: "1960-01-01",
+      milestoneKind: "first-flight",
+    });
+
+    expect(status).toBe(200);
+    expect(ids).toEqual(["mig-21", "f-4", "tu-104"]);
+  });
+
+  it("writes out root on every Item it serves, true on a Root and false on a member", async () => {
+    const { mainView, lineage, items } = await getMainViewAndMigLineage(baseUrl);
+
+    for (const item of items) {
+      expect(item).toHaveProperty("root", expect.any(Boolean));
+    }
+    expect(mainView.body.items?.find((item) => item.id === "spitfire")).toHaveProperty(
+      "root",
+      true,
+    );
+    expect(lineage.body.items?.map(({ id, root }) => ({ id, root }))).toEqual([
+      { id: "mig-21", root: true },
+      { id: "mig-21f-13", root: false },
+      { id: "mig-21pf", root: false },
+      { id: "mig-21mf", root: false },
+      { id: "mig-21bis", root: false },
+    ]);
+  });
+
   it("serves Items with and without a development start and a first flight", async () => {
-    const response = await fetch(`${baseUrl}/items`);
-    const { items } = (await response.json()) as { items: Item[] };
+    // The MiG-21bis has neither, and is only a member of the MiG-21's Lineage.
+    const { items } = await getMainViewAndMigLineage(baseUrl);
 
     const present = items.map((item) => ({
       developmentStart: "development-start" in item.milestones,
@@ -130,12 +188,11 @@ describe("dev server windowed queries", () => {
   }
 
   it("returns only the Items placed within the window", async () => {
-    // Spitfire Mk IX, Mk XIV, Seafire and Seafire F Mk XV: no development start, first flights
-    // 1942 to 1944. Miles M.52: development start 1943-01-01, never flew. Every other Item is
-    // placed before 1940 or after 1945.
+    // Seafire: no development start, first flight 1942. Miles M.52: development start
+    // 1943-01-01, never flew. Every other Lineage Root is placed before 1940 or after 1945.
     expect(
       await idsWithin("1940-01-01", "1945-01-01", ["development-start", "first-flight"]),
-    ).toEqual(["spitfire-mk-ix", "spitfire-mk-xiv", "seafire", "seafire-f-xv", "miles-m52"]);
+    ).toEqual(["seafire", "miles-m52"]);
   });
 
   it("places each Item by the first Milestone it has in the order of the Milestone kinds", async () => {
@@ -148,27 +205,10 @@ describe("dev server windowed queries", () => {
       await idsWithin("1935-01-01", "1936-01-01", ["development-start", "first-flight"]),
     ).toEqual([]);
     // With only one name listed, an Item without that Milestone is placed nowhere.
-    expect(await idsWithin("1940-01-01", "1945-01-01", ["first-flight"])).toEqual([
-      "spitfire-mk-ix",
-      "spitfire-mk-xiv",
-      "seafire",
-      "seafire-f-xv",
-    ]);
+    expect(await idsWithin("1940-01-01", "1945-01-01", ["first-flight"])).toEqual(["seafire"]);
     expect(await idsWithin("1940-01-01", "1945-01-01", ["development-start"])).toEqual([
       "miles-m52",
     ]);
-  });
-
-  it("places an Item with none of the higher-priority kinds by the first declared kind it has", async () => {
-    // The MiG-21bis has only a service entry, in 1972.
-    expect(
-      await idsWithin("1970-01-01", "1975-01-01", [
-        "development-start",
-        "first-flight",
-        "service-entry",
-        "retired",
-      ]),
-    ).toEqual(["mig-21bis"]);
   });
 
   it("does not fall back past the first Milestone an Item has", async () => {
@@ -219,6 +259,7 @@ describe("dev server windowed queries over a given dataset", () => {
       title: "Unreadable first",
       imageUrl: "",
       description: "",
+      root: true,
       milestones: { "first-flight": { date: "soon" }, "development-start": { date: "1941-01-01" } },
     },
     {
@@ -227,9 +268,31 @@ describe("dev server windowed queries over a given dataset", () => {
       title: "Missing first",
       imageUrl: "",
       description: "",
+      root: true,
       milestones: { "development-start": { date: "1941-01-01" } },
     },
+    {
+      // It has only a service entry, the third listed kind.
+      id: "service-entry-only",
+      title: "Service entry only",
+      imageUrl: "",
+      description: "",
+      root: true,
+      milestones: { "service-entry": { date: "1972-01-01" } },
+    },
   ];
+
+  it("places an Item with none of the higher-priority kinds by the first declared kind it has", async () => {
+    const baseUrl = await start({ dataset: { items, relations: [] } });
+
+    const result = await getItems(baseUrl, {
+      from: "1970-01-01",
+      to: "1975-01-01",
+      milestoneKind: ["development-start", "first-flight", "service-entry", "retired"],
+    });
+
+    expect(result).toMatchObject({ status: 200, ids: ["service-entry-only"] });
+  });
 
   it("places no Item whose first listed Milestone has an unreadable date", async () => {
     const baseUrl = await start({ dataset: { items, relations: [] } });
@@ -248,15 +311,16 @@ describe("dev server data", () => {
   // The server serves its data unchecked (ADR-0003). These Items break the rule, so they are cast
   // past the types.
   const broken = [
-    { id: "no-milestone", title: "", imageUrl: "", description: "", milestones: {} },
+    { id: "no-milestone", title: "", imageUrl: "", description: "", root: true, milestones: {} },
     {
       id: "undeclared",
       title: "",
       imageUrl: "",
       description: "",
+      root: true,
       milestones: { "not-declared": { date: "1941-01-01" } },
     },
-  ] as unknown as DatasetItem[];
+  ] as unknown as Item[];
 
   it("serves Items as they are, without checking them", async () => {
     const baseUrl = await start({ dataset: { items: broken, relations: [] } });
@@ -277,6 +341,35 @@ describe("dev server data", () => {
     });
 
     expect(result).toMatchObject({ status: 200, ids: [] });
+  });
+});
+
+describe("dev server data without root", () => {
+  // A given dataset is served unchecked (ADR-0003), and `root` is filled in only where an Item is
+  // added to the sample dataset (ADR-0004). These Items leave it out, so they are cast past the
+  // types.
+  const items = [
+    { id: "root", title: "", imageUrl: "", description: "", root: true, milestones: {} },
+    { id: "unmarked", title: "", imageUrl: "", description: "", milestones: {} },
+  ] as unknown as Item[];
+  const relations = [{ from: "unmarked", to: "root", kind: "variant-of" }];
+
+  it("never reads a missing root as true, so the Item is not on the Main View", async () => {
+    const baseUrl = await start({ dataset: { items, relations } });
+
+    expect(await getItems(baseUrl, {})).toMatchObject({ status: 200, ids: ["root"] });
+    expect(
+      await getItems(baseUrl, { lineage: "unmarked", lineageRelation: "variant-of" }),
+    ).toMatchObject({ status: 400 });
+  });
+
+  it("serves the Item as stored, without filling root in", async () => {
+    const baseUrl = await start({ dataset: { items, relations } });
+
+    const { body } = await getItems(baseUrl, { lineage: "root", lineageRelation: "variant-of" });
+
+    expect(body.items).toEqual(items);
+    expect(body.items?.[1]).not.toHaveProperty("root");
   });
 });
 
@@ -360,14 +453,14 @@ describe("dev server Lineage queries", () => {
 });
 
 describe("dev server Lineage queries over a given graph", () => {
-  function item(id: string, root?: boolean): DatasetItem {
+  function item(id: string, root = true): Item {
     return {
       id,
       title: id,
       imageUrl: "",
       description: "",
+      root,
       milestones: { "first-flight": { date: "1950-01-01" } },
-      ...(root === undefined ? {} : { root }),
     };
   }
 

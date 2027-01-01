@@ -15,9 +15,9 @@ Answers `{ "status": "ok" }`.
 
 ### `GET /items`
 
-Answers with a `ThreadWindow` from `@chronographia/core`: `{ "items": Item[] }`, in dataset order.
+Answers with a `ThreadWindow` from `@chronographia/core`: `{ "items": Item[] }`, in dataset order. Every Item is served as stored, with its `root` flag written out (see [Lineages in the dataset](#lineages-in-the-dataset)).
 
-With no window and no Lineage, every Item is served. A windowed request names the window and the Timeline's declared Milestone kinds:
+A request that names no Lineage is for the Main View, so it is answered with the Lineage Roots only: the Items with `root: true`. With no window either, every Lineage Root is served. A windowed request names the window and the Timeline's declared Milestone kinds:
 
 ```sh
 curl "http://localhost:3001/items?from=1940-01-01&to=1945-01-01&milestoneKind=development-start&milestoneKind=first-flight&milestoneKind=service-entry&milestoneKind=retired"
@@ -29,7 +29,7 @@ curl "http://localhost:3001/items?from=1940-01-01&to=1945-01-01&milestoneKind=de
 | `to` | End of the window, a date such as `1945-01-01`. Excluded. |
 | `milestoneKind` | A Milestone kind declared on the Timeline. Repeat it once per kind, in the Timeline's placement priority order. At least one is required. |
 
-The response holds exactly the Items whose Placement Milestone falls within the window, from `from` up to but excluding `to`. There is no margin. Because the end is excluded, windows that meet end to start never return the same Item twice. A window whose `to` equals its `from` is empty.
+The response holds exactly the Lineage Roots whose Placement Milestone falls within the window, from `from` up to but excluding `to`. There is no margin. Because the end is excluded, windows that meet end to start never return the same Item twice. A window whose `to` equals its `from` is empty.
 
 `from` and `to` are read with `Date.parse`. A calendar date (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`), such as `1940-01-01`, is the start of that day UTC, which is where the Timeline's calendar Time Model places a Milestone with that date, so a window and the Items in it agree. `Date.parse` also reads other forms, such as a date-time with no offset, which it takes as local time; use plain dates, as the sample dataset does.
 
@@ -41,9 +41,11 @@ The Milestone kinds and their placement priority are declared on the Timeline (`
 
 Each Item is placed by `placementTime` from `@chronographia/core`, the same function the Timeline places Items with. An Item is placed at its Placement Milestone, the first Milestone it has in the order of the kinds. An Item whose Placement Milestone has a date the calendar Time Model can't read (anything but `YYYY`, `YYYY-MM` or `YYYY-MM-DD`) is in no window. There is no fallback to a later kind. An Item with no Milestone of a listed kind is in no window either. When every kind is listed, the sample dataset has no such Item.
 
+The same rules place the members of a Lineage in a Lineage request's window.
+
 ### Lineage queries: `GET /items?lineage=...`
 
-A request naming a Lineage Root answers with that Root's Lineage instead of every Item, and names the Timeline's Lineage Relation kinds:
+A request naming a Lineage Root answers with that Root's Lineage instead of the Main View, and names the Timeline's Lineage Relation kinds:
 
 ```sh
 curl "http://localhost:3001/items?lineage=spitfire&lineageRelation=variant-of"
@@ -65,17 +67,20 @@ A Lineage request with no `lineageRelation`, or whose `lineage` is an Item that 
 
 #### Lineages in the dataset
 
-An Item is a Lineage Root unless it has `root: false`. Relations live in `sampleRelations` in `src/sample-dataset.ts`. They define Lineages but aren't served yet. The dataset has these Lineages along `variant-of`:
+Every Item carries `root`: `true` for a Lineage Root, `false` for an Item that is only a member of another Lineage. The Item schema is strict (ADR-0004), so the flag is stored and served on Roots too. An Item to insert in `src/sample-dataset.ts` may leave it out for a Root: `insertItem`, which inserts each one into the dataset, writes it out as `root: true`. That is the only place it defaults. The server serves Items as stored and never fills `root` in per request, so an Item in a given `dataset` without `root` is not a Lineage Root.
+
+Relations live in `sampleRelations` in `src/sample-dataset.ts`. They define Lineages but aren't served yet. The dataset has these Lineages along `variant-of`:
 
 - The Spitfire: the Mk IX, Mk XIV and F Mk 24, and the Seafire, which is a Root.
 - The Seafire: the Seafire F Mk XV and F Mk 47.
-- The MiG-21: the MiG-21bis. The F-4: the F-4E.
+- The MiG-21: the MiG-21F-13, MiG-21PF, MiG-21MF and MiG-21bis, so the Main View shows the MiG-21 once and none of its versions.
+- The F-4: the F-4E.
 
 The Tu-104 is `derived-from` the Tu-16, so it doesn't join a Lineage along `variant-of` alone.
 
 ## The dataset is checked when it is written
 
-The sample dataset declares its Milestone kinds as `sampleMilestoneKinds` in `src/sample-dataset.ts`. Every sample Item is typed against them, so `pnpm typecheck` checks the dataset. The server serves it unchecked (ADR-0003). To add a Milestone kind, declare it there and on the dev page's Timeline. `pnpm typecheck` fails until the two lists hold the same kinds.
+The sample dataset declares its Milestone kinds as `sampleMilestoneKinds` in `src/sample-dataset.ts`. Every sample Item to insert is typed against them, so `pnpm typecheck` checks the dataset. The server serves it unchecked (ADR-0003). To add a Milestone kind, declare it there and on the dev page's Timeline. `pnpm typecheck` fails until the two lists hold the same kinds.
 
 ## Latency
 

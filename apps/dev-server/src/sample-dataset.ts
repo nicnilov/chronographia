@@ -19,12 +19,22 @@ export const sampleMilestoneKinds = [
 export type SampleMilestoneKind = (typeof sampleMilestoneKinds)[number];
 
 /**
- * An Item as the dev server holds it, with Milestones of the declared kinds `Kind`. `root` is
- * false for an Item that is only a member of another Lineage; without it, the Item is a Lineage
- * Root. It moves into the core package's Item when the library starts using it.
+ * An Item as a dataset author writes it, with Milestones of the declared kinds `Kind`. `root` may
+ * be left out on a Lineage Root: `insertItem` writes it out as `true` when the Item is inserted
+ * (ADR-0004). Give `root: false` for an Item that is only a member of another Lineage.
  */
-export interface DatasetItem<Kind extends string = string> extends Item<Kind> {
+export type ItemToInsert<Kind extends string = string> = Omit<Item<Kind>, "root"> & {
   readonly root?: boolean;
+};
+
+/**
+ * Inserts an Item to insert as the Item the dev server stores and serves, with `root` always
+ * written out: an Item to insert that leaves it out is a Lineage Root (ADR-0004). This is the only
+ * place `root` defaults to `true`; the server serves Items as stored and never fills it in per
+ * request.
+ */
+function insertItem<Kind extends string>(item: ItemToInsert<Kind>): Item<Kind> {
+  return { ...item, root: item.root ?? true };
 }
 
 /**
@@ -46,7 +56,7 @@ function placeholderImage(title: string): string {
   return `https://placehold.co/320x200?text=${encodeURIComponent(title)}`;
 }
 
-export const sampleItems: readonly DatasetItem<SampleMilestoneKind>[] = [
+const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
   {
     id: "spitfire",
     title: "Supermarine Spitfire",
@@ -189,6 +199,40 @@ export const sampleItems: readonly DatasetItem<SampleMilestoneKind>[] = [
     },
   },
   {
+    id: "mig-21f-13",
+    title: "MiG-21F-13",
+    imageUrl: placeholderImage("MiG-21F-13"),
+    description: "The first MiG-21 built in large numbers, a clear-weather day fighter.",
+    root: false,
+    milestones: {
+      "first-flight": on("1958-01-01"),
+      "service-entry": on("1960-01-01"),
+    },
+  },
+  {
+    id: "mig-21pf",
+    title: "MiG-21PF",
+    imageUrl: placeholderImage("MiG-21PF"),
+    description:
+      "MiG-21 with a search radar in an enlarged nose cone, for all-weather interception.",
+    root: false,
+    milestones: {
+      "first-flight": on("1960-01-01"),
+      "service-entry": on("1962-01-01"),
+    },
+  },
+  {
+    id: "mig-21mf",
+    title: "MiG-21MF",
+    imageUrl: placeholderImage("MiG-21MF"),
+    description: "Multirole MiG-21 with a more powerful engine, widely exported.",
+    root: false,
+    milestones: {
+      "first-flight": on("1969-01-01"),
+      "service-entry": on("1970-01-01"),
+    },
+  },
+  {
     // Has neither a development start nor a first flight.
     id: "mig-21bis",
     title: "MiG-21bis",
@@ -292,6 +336,10 @@ export const sampleItems: readonly DatasetItem<SampleMilestoneKind>[] = [
   },
 ];
 
+/** The sample Items as stored and served, each with `root` written out. */
+export const sampleItems: readonly Item<SampleMilestoneKind>[] =
+  sampleItemsToInsert.map(insertItem);
+
 export const sampleRelations: readonly DatasetRelation[] = [
   { from: "spitfire-mk-ix", to: "spitfire", kind: "variant-of" },
   { from: "spitfire-mk-xiv", to: "spitfire", kind: "variant-of" },
@@ -299,15 +347,21 @@ export const sampleRelations: readonly DatasetRelation[] = [
   { from: "seafire", to: "spitfire", kind: "variant-of" },
   { from: "seafire-f-xv", to: "seafire", kind: "variant-of" },
   { from: "seafire-f-47", to: "seafire", kind: "variant-of" },
+  { from: "mig-21f-13", to: "mig-21", kind: "variant-of" },
+  { from: "mig-21pf", to: "mig-21", kind: "variant-of" },
+  { from: "mig-21mf", to: "mig-21", kind: "variant-of" },
   { from: "mig-21bis", to: "mig-21", kind: "variant-of" },
   { from: "f-4e", to: "f-4", kind: "variant-of" },
   // The Tu-104 airliner is a type of its own, derived from the Tu-16 bomber.
   { from: "tu-104", to: "tu-16", kind: "derived-from" },
 ];
 
-/** The Items served, with Milestones of the declared kinds `Kind`, and the Relations between them. */
+/**
+ * The Items served, with Milestones of the declared kinds `Kind`, and the Relations between them.
+ * Each Item is stored with `root` written out, and served as stored.
+ */
 export interface Dataset<Kind extends string = string> {
-  readonly items: readonly DatasetItem<Kind>[];
+  readonly items: readonly Item<Kind>[];
   readonly relations: readonly DatasetRelation[];
 }
 

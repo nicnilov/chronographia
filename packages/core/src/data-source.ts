@@ -7,8 +7,8 @@ export interface TimeRange {
 }
 
 /**
- * Which Items a Thread shows. Only the Main View exists so far; Lineage Threads will be
- * added as further kinds.
+ * Which Items a Thread shows. Only the Main View exists so far, which shows the Lineage Roots
+ * (Items with `root: true`) and no other Items; Lineage Threads will be added as further kinds.
  */
 export interface ThreadSelection {
   readonly kind: "main-view";

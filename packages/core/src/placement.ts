@@ -107,7 +107,10 @@ function stackItems(
       endMs: placed.placementMs + box.width * msPerPx,
     })),
   );
-  const stacked = measured.map((entry, index) => ({ ...entry, tier: tiers[index] ?? 0 }));
+  const stacked = measured.map((measuredItem, index) => ({
+    ...measuredItem,
+    tier: tiers[index] ?? 0,
+  }));
 
   const tierHeightsPx: number[] = [];
   for (const { box, tier } of stacked)
