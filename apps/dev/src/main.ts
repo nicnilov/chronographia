@@ -9,8 +9,13 @@ function requireElement(id: string): HTMLElement {
 }
 
 // The page's own ?latency= is passed on to the dev server as is, so loading can be watched.
-const latency = new URLSearchParams(location.search).get("latency") ?? undefined;
+const pageParams = new URLSearchParams(location.search);
+const latency = pageParams.get("latency") ?? undefined;
+// The page's own ?lineage= shows that Lineage only, worked out by the dev server along
+// variant-of Relations.
+const lineageRootId = pageParams.get("lineage") ?? undefined;
 const baseUrl = "/api";
+const relationKinds = ["variant-of"];
 
 /** An average calendar year, in milliseconds. */
 const year = 365.25 * 24 * 60 * 60 * 1000;
@@ -28,7 +33,11 @@ getJson(`${baseUrl}/health`)
 
 // Reports on the page how each load went, around the dev server's Data Source.
 const itemsStatusElement = requireElement("items-status");
-const devServerDataSource = createDevServerDataSource({ baseUrl, latency });
+const devServerDataSource = createDevServerDataSource({
+  baseUrl,
+  latency,
+  lineage: lineageRootId === undefined ? undefined : { rootId: lineageRootId, relationKinds },
+});
 const dataSource: DataSource = {
   async loadThread(request) {
     const startedAt = performance.now();
