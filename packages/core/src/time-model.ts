@@ -19,7 +19,9 @@ export interface AxisTicks {
   readonly minor: readonly AxisTick[];
   /**
    * The start of each larger unit, in order. The first is the start of the unit the stretch
-   * begins in, which may lie before the stretch, so that stretch can be labelled too.
+   * begins in, which may lie before the stretch, so that stretch can be labelled too. Only
+   * the time the Time Model can hold is marked: at the calendar model's limits, that first unit
+   * may start before JS Date can hold it, and the major ticks then begin at the next one.
    */
   readonly major: readonly AxisTick[];
 }

@@ -12,11 +12,6 @@ function requireElement(id: string): HTMLElement {
 const latency = new URLSearchParams(location.search).get("latency") ?? undefined;
 const baseUrl = "/api";
 
-/** A day, in milliseconds. */
-const day = 24 * 60 * 60 * 1000;
-/** An average calendar year, in milliseconds. */
-const year = 365.25 * day;
-
 const unreachable = "unreachable (start it with `pnpm dev:server`)";
 
 const statusElement = requireElement("dev-server-status");
@@ -57,7 +52,10 @@ createTimeline({
     start: new Date("1930-01-01T00:00:00Z"),
     end: new Date("1975-01-01T00:00:00Z"),
   },
-  // From ten days to two millennia across, so the axis can be seen marking days, months,
-  // years, decades and centuries.
-  zoomBounds: { minDurationMs: 10 * day, maxDurationMs: 2000 * year },
+  // As far as the calendar Time Model's axis goes, so every step can be checked by eye: in to
+  // ten milliseconds across, where the axis marks single milliseconds, and out to the whole of
+  // what JS Date can hold, 8.64e15 ms either side of 1970 (about 548,000 years). Fully zoomed
+  // out, the axis marks every 50,000 years, or every 100,000 on an axis narrower than about
+  // 640 px.
+  zoomBounds: { minDurationMs: 10, maxDurationMs: 2 * 8.64e15 },
 });

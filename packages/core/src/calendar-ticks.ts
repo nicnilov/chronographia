@@ -46,10 +46,15 @@ function calendarDateAt(timeMs: number): CalendarDate {
   return { year: date.getUTCFullYear(), monthIndex: date.getUTCMonth(), day: date.getUTCDate() };
 }
 
+const daysInCommonYearMonth = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+/**
+ * Worked out by the Gregorian rules JS Date follows, rather than from the dates themselves, as
+ * JS Date cannot hold the whole of its first and last months.
+ */
 function daysInMonth(year: number, monthIndex: number): number {
-  return Math.round(
-    (startOfDay(year, monthIndex + 1, 1) - startOfDay(year, monthIndex, 1)) / dayMs,
-  );
+  const leapYear = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  return monthIndex === 1 && leapYear ? 29 : (daysInCommonYearMonth[monthIndex] ?? 31);
 }
 
 function twoDigits(value: number): string {
@@ -248,16 +253,40 @@ function* steps(): Generator<Step> {
     }
 }
 
-/** The start of every unit from the one `startMs` falls in to the last that starts by `endMs`. */
+/** The earliest and latest moments JS Date can hold: 8.64e15 ms either side of 1970. */
+const earliestMs = -8.64e15;
+const latestMs = 8.64e15;
+
+/**
+ * The start of every unit from the one `startMs` falls in to the last that starts by `endMs`.
+ * `startMs` and `endMs` must lie within what JS Date can hold.
+ */
 function unitStarts(unit: Unit, startMs: number, endMs: number): AxisTick[] {
+  let timeMs = unit.startOf(startMs);
+  // The unit the earliest moment falls in starts before JS Date can hold it, so its start
+  // reads as NaN; the ticks then begin at the next unit. As no unit is shorter than
+  // minSpacingMs, stepping by it lands in that next unit without passing over it.
+  for (let probeMs = startMs; Number.isNaN(timeMs) && probeMs <= endMs; ) {
+    probeMs += unit.minSpacingMs;
+    timeMs = unit.startOf(probeMs);
+  }
   const ticks: AxisTick[] = [];
-  for (let timeMs = unit.startOf(startMs); timeMs <= endMs; timeMs = unit.next(timeMs))
+  // A unit starting after the latest moment reads as NaN too, which ends the loop.
+  for (; timeMs <= endMs; timeMs = unit.next(timeMs))
     ticks.push({ timeMs, label: unit.label(timeMs) });
   return ticks;
 }
 
 /** The calendar Time Model's axis ticks from `startMs` to `endMs`. */
-export function calendarTicks(startMs: number, endMs: number, labelsFit: LabelsFit): AxisTicks {
+export function calendarTicks(
+  rangeStartMs: number,
+  rangeEndMs: number,
+  labelsFit: LabelsFit,
+): AxisTicks {
+  // Only the part of the stretch JS Date can hold is marked.
+  const startMs = Math.max(rangeStartMs, earliestMs);
+  const endMs = Math.min(rangeEndMs, latestMs);
+  if (startMs > endMs) return { minor: [], major: [] };
   const yearLabelChars = Math.max(
     String(calendarDateAt(startMs).year).length,
     String(calendarDateAt(endMs).year).length,

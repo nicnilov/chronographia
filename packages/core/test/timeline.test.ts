@@ -565,6 +565,63 @@ describe("Timeline axis", () => {
     // 50 and 51 are common years: 365 days each.
     expect(leftPercent(ticks("major")[1])).toBeCloseTo(50, 6);
   });
+
+  // JS Date holds nothing before 20 Apr 271822 BC (year -271821), 8.64e15 ms before 1970.
+  const earliestDate = new Date(-8.64e15);
+
+  it("labels the years JS Date can hold in a range that starts at its earliest moment", () => {
+    layOut();
+    mount(scriptedDataSource().dataSource, {
+      visibleRange: { start: earliestDate, end: new Date("-100000-01-01T00:00:00Z") },
+      zoomBounds: { minDurationMs: day, maxDurationMs: 2 * 8.64e15 },
+    });
+
+    expect(labels().join(" ")).toBe(
+      "-260000 -240000 -220000 -200000 -180000 -160000 -140000 -120000 -100000",
+    );
+  });
+
+  it("keeps labelling the years JS Date can hold when panned to before its earliest moment", () => {
+    layOut();
+    mount(scriptedDataSource().dataSource, {
+      visibleRange: { start: earliestDate, end: new Date("-100000-01-01T00:00:00Z") },
+      zoomBounds: { minDurationMs: day, maxDurationMs: 2 * 8.64e15 },
+    });
+
+    // Dragging right by a tenth of the width reveals earlier time, which JS Date cannot hold.
+    const root = container.querySelector(".chronographia-timeline");
+    root?.dispatchEvent(pointer("pointerdown", 100));
+    root?.dispatchEvent(pointer("pointermove", 100 + widthPx / 10));
+
+    expect(labels().join(" ")).toBe(
+      "-260000 -240000 -220000 -200000 -180000 -160000 -140000 -120000",
+    );
+  });
+
+  it("marks the days and months JS Date can hold in the month of its earliest moment", () => {
+    layOut();
+    mount(scriptedDataSource().dataSource, {
+      visibleRange: { start: earliestDate, end: new Date(earliestDate.getTime() + 30 * day) },
+    });
+
+    expect(labels().join(" ")).toBe(
+      "20 21 22 23 24 25 26 27 28 29 30 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20",
+    );
+    // April of that year began before JS Date can hold it, so it has no major tick.
+    expect(labels("major")).toEqual(["May -271821"]);
+  });
+
+  it("marks the days JS Date can hold in the month of its latest moment", () => {
+    layOut();
+    // JS Date holds nothing after 13 Sep 275760, 8.64e15 ms after 1970.
+    const latestMs = 8.64e15;
+    mount(scriptedDataSource().dataSource, {
+      visibleRange: { start: new Date(latestMs - 20 * day), end: new Date(latestMs) },
+    });
+
+    expect(labels().join(" ")).toBe("24 25 26 27 28 29 30 31 1 2 3 4 5 6 7 8 9 10 11 12 13");
+    expect(labels("major")).toEqual(["Aug 275760", "Sep 275760"]);
+  });
 });
 
 describe("Creating a Timeline", () => {
