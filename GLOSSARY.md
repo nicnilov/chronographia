@@ -39,7 +39,7 @@ A **Relation** whose kind the **Timeline** is configured to treat as defining **
 _Avoid_: Parent link, hierarchy
 
 **Lineage Root**:
-An **Item** that appears on the **Main View** and stands for its **Lineage** there, such as the MiG-21. Every **Item** is a **Lineage Root** unless its data says it is only a member of another **Lineage**. A **Lineage** never extends past another **Lineage Root**, so the Seafire is a root of its own **Lineage** and also a single member of the Spitfire's.
+An **Item** that appears on the **Main View** and stands for its **Lineage** there, such as the MiG-21. An **Item**'s data marks it either a **Lineage Root** or only a member of another **Lineage**, and an **Item** inserted without saying which is marked a **Lineage Root**. A **Lineage** never extends past another **Lineage Root**, so the Seafire is a root of its own **Lineage** and also a single member of the Spitfire's.
 _Avoid_: Parent, base model
 
 **Tag**:
