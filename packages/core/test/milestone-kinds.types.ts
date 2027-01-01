@@ -1,6 +1,5 @@
 // Type-level checks, run by `pnpm typecheck` rather than by Vitest: each `@ts-expect-error` fails
-// the typecheck if the line below it stops being an error. Milestone kinds are a closed set,
-// declared on the Timeline, and every Item has at least one Milestone (ADR-0003).
+// the typecheck if the line below it stops being an error. They check the rule of ADR-0003.
 import {
   createTimeline,
   type DataSource,
@@ -61,6 +60,17 @@ createTimeline({
   container,
   // @ts-expect-error The Data Source serves "retired", which the Timeline does not declare.
   dataSource: servesUndeclaredKinds,
+  milestoneKinds,
+  visibleRange: range,
+  zoomBounds,
+});
+
+declare const servesAnyKinds: DataSource<string>;
+createTimeline({
+  container,
+  // @ts-expect-error A DataSource<string> does not promise declared kinds, so it must be typed
+  // against them.
+  dataSource: servesAnyKinds,
   milestoneKinds,
   visibleRange: range,
   zoomBounds,

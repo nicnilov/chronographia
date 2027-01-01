@@ -1,7 +1,7 @@
 // Type-level checks, run by `pnpm typecheck` rather than by Vitest: each `@ts-expect-error` fails
 // the typecheck if the line below it stops being an error. The sample Items are typed as these
 // are, so the dataset is checked when it is written (ADR-0003).
-import type { DatasetItem, SampleMilestoneKind } from "../src/sample-dataset.ts";
+import type { DatasetItem, SampleMilestoneKind } from "../src/server.ts";
 
 const fields = { id: "x", title: "X", imageUrl: "", description: "" };
 

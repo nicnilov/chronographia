@@ -6,9 +6,9 @@ import { percentAt, type VisibleRange } from "./visible-range.ts";
  * Where an Item sits on the time scale of `timeModel`: the time of its Placement Milestone, the
  * first Milestone it has in the order of `milestoneKinds`.
  *
- * Returns undefined when the Item has no Milestone of a declared kind, which valid data never
- * does, or when the Time Model cannot read that Milestone's date. There is no fallback to a later
- * kind in that case: only the first one the Item has decides where it sits.
+ * Returns undefined when the Item has no Placement Milestone, or when the Time Model cannot read
+ * its date. There is no fallback to a later kind: only the first one the Item has decides where it
+ * sits.
  */
 function placementTimeIn(
   item: Item,
@@ -28,9 +28,9 @@ function placementTimeIn(
  * Placement Milestone, the first Milestone it has in the order of `milestoneKinds`, read by the
  * calendar Time Model (a date `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, at the start of that day UTC).
  *
- * A valid Item always has a Placement Milestone (ADR-0003). Returns undefined when the Item has
- * none all the same, or when that Milestone's date cannot be read. There is no fallback to a
- * later kind in that case: only the first one the Item has decides where it sits.
+ * Returns undefined when the Item has no Placement Milestone, which valid data rules out
+ * (ADR-0003), or when its date cannot be read. There is no fallback to a later kind: only the
+ * first one the Item has decides where it sits.
  *
  * The Timeline places Items with it, and a Data Source that answers windowed requests can use
  * it to pick the Items within a window by the same rules.
@@ -68,8 +68,8 @@ function placeItem(
   milestoneKinds: readonly string[],
   timeModel: TimeModel,
 ): PlacedItem | undefined {
-  // An Item with no Placement Milestone, which valid data never has, or one whose date cannot
-  // be read, has no place on the Timeline, so it is left out; the other Items are drawn as usual.
+  // An Item with no Placement Milestone, or one whose date cannot be read, is left out. The other
+  // Items are drawn as usual.
   const placementMs = placementTimeIn(item, milestoneKinds, timeModel);
   if (placementMs === undefined) return undefined;
 

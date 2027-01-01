@@ -245,8 +245,8 @@ describe("dev server windowed queries over a given dataset", () => {
 });
 
 describe("dev server data", () => {
-  // Data is checked when it is written, by the typecheck, so the server assumes it is valid and
-  // serves it as it is (ADR-0003). These Items break the rule, so they get past the types.
+  // The server serves its data unchecked (ADR-0003). These Items break the rule, so they are cast
+  // past the types.
   const broken = [
     { id: "no-milestone", title: "", imageUrl: "", description: "", milestones: {} },
     {

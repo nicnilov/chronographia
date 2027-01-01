@@ -59,7 +59,11 @@ The dev page reaches the dev server through the `/api` proxy in `apps/dev/vite.c
 
 `createTimeline` takes `milestoneKinds`: every Milestone kind an Item may have, chosen by the data author, in placement priority order. Each Item is placed at its Placement Milestone, the first of those kinds it has. For example, with `["development-start", "first-flight", "service-entry"]` an aircraft is placed at its development start, at its first flight when it has no development start, and at its service entry when it has neither.
 
-Milestone kinds are a closed set (ADR-0003). Every Item has at least one Milestone, and each is of a declared kind, so every valid Item has a Placement Milestone. The types state the rule: `Item`, `Milestones` and `DataSource` take the union of declared kinds, `createTimeline` infers it from `milestoneKinds`, and an Item with no Milestone or an undeclared kind fails to type-check. Data is checked where it is inserted; the Timeline does no checking of its own. An Item that breaks the rule all the same is not drawn, and the rest of the Timeline is drawn as usual.
+Milestone kinds are a closed set (ADR-0003). Every Item has at least one Milestone, and each is of a declared kind. So every valid Item has a Placement Milestone.
+
+The types state the rule. `Item`, `Milestones` and `DataSource` take the union of declared kinds. `createTimeline` infers that union from `milestoneKinds`. An Item with no Milestone, or with an undeclared kind, fails to type-check. So does a `DataSource<string>` passed with a literal `milestoneKinds`, because it does not promise declared kinds: type the Data Source against them instead, as the dev page does.
+
+Data is checked where it is inserted. The Timeline does no checking of its own. An Item that breaks the rule all the same is not drawn. The rest of the Timeline is drawn as usual.
 
 Nor is an Item drawn whose Placement Milestone has a date that can't be read: there is no fallback to a later kind, even one with a readable date. This rule is to be revisited when Milestone dates become structured Historical Dates.
 

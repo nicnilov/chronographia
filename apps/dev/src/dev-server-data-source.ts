@@ -1,4 +1,6 @@
 import type { DataSource, ThreadWindow } from "@chronographia/core";
+// Type-only, so nothing from the dev server reaches the browser bundle.
+import type { SampleMilestoneKind } from "@chronographia/dev-server";
 
 export interface DevServerDataSourceOptions {
   /** Where the dev server is reached, such as "/api". */
@@ -27,16 +29,15 @@ export async function getJson(url: string, init?: RequestInit): Promise<unknown>
 }
 
 /**
- * A Data Source backed by the dev server over HTTP, serving Items with Milestones of the declared
- * kinds `Kind`. It is also the first example of how a host page connects its own backend to a
- * Timeline.
+ * A Data Source backed by the dev server over HTTP, serving the sample dataset's Items. It is also
+ * the first example of how a host page connects its own backend to a Timeline.
  *
- * The Items are trusted to be valid, not checked: the dev server's dataset is checked against
- * its declared kinds when it is written (ADR-0003).
+ * Its Items are not checked here: the dev server's dataset is checked when it is written
+ * (ADR-0003).
  */
-export function createDevServerDataSource<Kind extends string>(
+export function createDevServerDataSource(
   options: DevServerDataSourceOptions,
-): DataSource<Kind> {
+): DataSource<SampleMilestoneKind> {
   function url(path: string): string {
     const query = new URLSearchParams();
     if (options.latency !== undefined) query.set("latency", options.latency);
@@ -49,11 +50,11 @@ export function createDevServerDataSource<Kind extends string>(
   }
 
   return {
-    async loadThread({ signal }): Promise<ThreadWindow<Kind>> {
+    async loadThread({ signal }): Promise<ThreadWindow<SampleMilestoneKind>> {
       // The dev server answers windowed queries (see its README), but this adapter does not
       // send the window yet, so every request gets all Items, or the whole Lineage. The /items
       // body is exactly a ThreadWindow.
-      return (await getJson(url("/items"), { signal })) as ThreadWindow<Kind>;
+      return (await getJson(url("/items"), { signal })) as ThreadWindow<SampleMilestoneKind>;
     },
   };
 }

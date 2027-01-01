@@ -12,6 +12,7 @@
     "@chronographia/core": "workspace:*"
   },
   "devDependencies": {
+    "@chronographia/dev-server": "workspace:*",
     "vite": "^8.4.6"
   }
 }

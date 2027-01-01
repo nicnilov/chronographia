@@ -6,10 +6,11 @@ import {
   type Dataset,
   type DatasetItem,
   type DatasetRelation,
+  type SampleMilestoneKind,
   sampleDataset,
 } from "./sample-dataset.ts";
 
-export type { Dataset, DatasetItem, DatasetRelation };
+export type { Dataset, DatasetItem, DatasetRelation, SampleMilestoneKind };
 
 export interface DevServerOptions {
   /**
@@ -19,8 +20,7 @@ export interface DevServerOptions {
   latencyMs?: number;
   /**
    * The Items served, in dataset order, and the Relations between them, which Lineages are worked
-   * out from. Defaults to the sample aviation dataset. It is served as it is: its types check it
-   * where it is written, and the server never does (ADR-0003).
+   * out from. Defaults to the sample aviation dataset. It is served unchecked (ADR-0003).
    */
   dataset?: Dataset;
 }
@@ -94,8 +94,7 @@ function itemsWithin(items: readonly Item[], { window, milestoneKinds }: WindowQ
   const startMs = window.start.getTime();
   const endMs = window.end.getTime();
   return items.filter((item) => {
-    // Placed by the core package's own rules, so the server and the Timeline agree. An Item with
-    // no usable Milestone, which the dataset's types rule out, is in no window.
+    // Placed by the core package's own rules, so the server and the Timeline agree.
     const placementMs = placementTime(item, milestoneKinds);
     return placementMs !== undefined && placementMs >= startMs && placementMs < endMs;
   });

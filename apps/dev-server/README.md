@@ -39,7 +39,7 @@ A request with only one of `from` and `to`, a date that can't be read, a `to` be
 
 The Milestone kinds and their placement priority are declared on the Timeline (`milestoneKinds` in `createTimeline`), so the request carries them rather than the server holding a copy. That way the server and the Timeline can't drift apart, and two Timelines with different priorities can use the same server.
 
-Each Item is placed by `placementTime` from `@chronographia/core`, the same function the Timeline places Items with. An Item is placed at its Placement Milestone, the first Milestone it has in the order of the kinds. An Item whose Placement Milestone has a date the calendar Time Model can't read (anything but `YYYY`, `YYYY-MM` or `YYYY-MM-DD`) is in no window. There is no fallback to a later kind. An Item with no Milestone of a listed kind is in no window either, but the sample dataset has none when every kind is listed.
+Each Item is placed by `placementTime` from `@chronographia/core`, the same function the Timeline places Items with. An Item is placed at its Placement Milestone, the first Milestone it has in the order of the kinds. An Item whose Placement Milestone has a date the calendar Time Model can't read (anything but `YYYY`, `YYYY-MM` or `YYYY-MM-DD`) is in no window. There is no fallback to a later kind. An Item with no Milestone of a listed kind is in no window either. When every kind is listed, the sample dataset has no such Item.
 
 ### Lineage queries: `GET /items?lineage=...`
 
@@ -75,7 +75,7 @@ The Tu-104 is `derived-from` the Tu-16, so it doesn't join a Lineage along `vari
 
 ## The dataset is checked when it is written
 
-The sample dataset declares its Milestone kinds as `sampleMilestoneKinds` in `src/sample-dataset.ts`, and every sample Item is typed against them. An Item with no Milestone, or with a kind not declared there, fails `pnpm typecheck`. The server does no checking of its data, at startup or per request: it serves the dataset as it is (ADR-0003). To add a Milestone kind, declare it there and on the dev page's Timeline.
+The sample dataset declares its Milestone kinds as `sampleMilestoneKinds` in `src/sample-dataset.ts`. Every sample Item is typed against them, so `pnpm typecheck` checks the dataset. The server serves it unchecked (ADR-0003). To add a Milestone kind, declare it there and on the dev page's Timeline. `pnpm typecheck` fails until the two lists hold the same kinds.
 
 ## Latency
 

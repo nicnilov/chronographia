@@ -171,7 +171,7 @@ describe("Timeline Items", () => {
     );
   });
 
-  it("places an Item by the first configured Placement Milestone, not by other Milestones", async () => {
+  it("places an Item by the first declared kind it has, not by its other Milestones", async () => {
     const fake = scriptedDataSource();
     mount(fake.dataSource, { milestoneKinds: ["development-start", "first-flight"] });
 
@@ -192,7 +192,7 @@ describe("Timeline Items", () => {
     expect(leftPercent(element)).toBeCloseTo((3652 / 7305) * 100, 6);
   });
 
-  it("places an Item without the first Placement Milestone by the next one it has", async () => {
+  it("places an Item without the first declared kind by the next declared kind it has", async () => {
     const fake = scriptedDataSource();
     mount(fake.dataSource, { milestoneKinds: ["development-start", "first-flight"] });
 
@@ -300,7 +300,7 @@ describe("Timeline Items", () => {
     expect(renderedItems().map((element) => element.dataset.itemId)).toEqual(["spitfire"]);
   });
 
-  it("does not fall back to the next Placement Milestone when the first one it has cannot be read", async () => {
+  it("does not fall back to the next declared kind when the Placement Milestone's date cannot be read", async () => {
     const fake = scriptedDataSource();
     mount(fake.dataSource, { milestoneKinds: ["development-start", "first-flight"] });
 

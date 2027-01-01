@@ -10,12 +10,10 @@ export interface HistoricalDate {
 
 /**
  * An Item's Milestones, keyed by Milestone kind. The kinds (such as "first-flight") are chosen by
- * whoever supplies the data, not by the library, and declared on the Timeline as `milestoneKinds`
- * (ADR-0003).
+ * whoever supplies the data and declared on the Timeline as `milestoneKinds` (ADR-0003).
  *
- * Given the union of declared kinds, it admits only those kinds and at least one of them, so an
- * Item with no Milestone or with an undeclared kind fails to type-check where it is written. With
- * the default, `string`, any kinds are admitted and nothing is checked.
+ * Given the union of declared kinds, it admits at least one of those kinds and no others. With the
+ * default, `string`, it admits any kinds.
  */
 export type Milestones<Kind extends string = string> = string extends Kind
   ? Readonly<Record<string, HistoricalDate>>
@@ -35,6 +33,6 @@ export interface Item<Kind extends string = string> {
   readonly imageUrl: string;
   /** A short description, shown with the Item on the Timeline. */
   readonly description: string;
-  /** Every Item has at least one Milestone, and each is of a declared kind. */
+  /** At least one Milestone, each of a declared kind (ADR-0003). */
   readonly milestones: Milestones<Kind>;
 }

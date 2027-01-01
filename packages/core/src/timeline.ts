@@ -13,15 +13,13 @@ export interface TimelineOptions<Kind extends string = string> {
   /** The element the Timeline mounts into. */
   readonly container: HTMLElement;
   /**
-   * Answers the Timeline's requests for Items. Every Item it serves has at least one Milestone,
-   * and each is of a kind in `milestoneKinds` (ADR-0003). The Timeline does not check this, but
-   * an Item that breaks the rule is left out rather than breaking the Timeline.
+   * Answers the Timeline's requests for Items, which are assumed valid (ADR-0003).
    */
   readonly dataSource: NoInfer<DataSource<Kind>>;
   /**
    * Every Milestone kind an Item may have, such as `["development-start", "first-flight"]`, in
-   * placement priority order: an Item is placed at its Placement Milestone, the first of these
-   * kinds it has. A closed set, declared here (ADR-0003).
+   * placement priority order (ADR-0003). An Item is placed at its Placement Milestone, the first
+   * of these kinds it has.
    */
   readonly milestoneKinds: readonly Kind[];
   /**

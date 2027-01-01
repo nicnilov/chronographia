@@ -207,6 +207,9 @@ importers:
         specifier: workspace:*
         version: link:../../packages/core
     devDependencies:
+      '@chronographia/dev-server':
+        specifier: workspace:*
+        version: link:../dev-server
       vite:
         specifier: ^8.4.6
         version: 8.4.6(@types/node@26.6.12)

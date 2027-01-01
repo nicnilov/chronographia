@@ -5,10 +5,9 @@ import type { HistoricalDate, Item } from "@chronographia/core";
 // Dates gain a precision. Later tickets add Tags and Item Details, and serve Relations.
 
 /**
- * The Milestone kinds the sample dataset uses, in the placement priority order the dev page
- * declares them in. Every sample Item is typed against them, so an Item with no Milestone, or
- * with a kind not listed here, fails `pnpm typecheck`: the data is checked when it is written,
- * and the server serves it without checking it (ADR-0003).
+ * The Milestone kinds the sample dataset uses. Every sample Item is typed against them, so
+ * `pnpm typecheck` checks the dataset (ADR-0003). The dev page declares the same kinds, in its own
+ * placement priority order, and its typecheck fails if the two lists differ.
  */
 export const sampleMilestoneKinds = [
   "development-start",
