@@ -42,6 +42,50 @@ function defaultCardContent({ item }: CardRenderInput, ownerDocument: Document):
 }
 
 /**
+ * Keeps a wheel over `card` to the Card: it scrolls the Card's content, or a part of it that
+ * scrolls on its own, and never zooms the Timeline. Once nothing under the pointer can scroll
+ * further that way, the wheel does nothing at all, so the page does not scroll instead.
+ */
+function keepWheelInside(card: HTMLElement): void {
+  card.addEventListener(
+    "wheel",
+    (event) => {
+      event.stopPropagation();
+      if (!scrollsWithin(card, event)) event.preventDefault();
+    },
+    // Not passive, so preventDefault can stop the page scrolling.
+    { passive: false },
+  );
+}
+
+/** Whether the browser will scroll something from the wheel's target up to `card` for it. */
+function scrollsWithin(card: HTMLElement, event: WheelEvent): boolean {
+  for (let node = event.target; node instanceof Element; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if (event.deltaY !== 0 && overflowScrolls(style.overflowY)) {
+      const roomPx =
+        event.deltaY < 0 ? node.scrollTop : node.scrollHeight - node.clientHeight - node.scrollTop;
+      if (roomPx >= 1) return true;
+    }
+    if (event.deltaX !== 0 && overflowScrolls(style.overflowX)) {
+      // Right to left, scrollLeft runs from 0 at the start down to minus the overflow.
+      const overflowPx = node.scrollWidth - node.clientWidth;
+      const fromStartPx = style.direction === "rtl" ? -node.scrollLeft : node.scrollLeft;
+      const towardsStart = event.deltaX < 0 === (style.direction !== "rtl");
+      const roomPx = towardsStart ? fromStartPx : overflowPx - fromStartPx;
+      if (roomPx >= 1) return true;
+    }
+    if (node === card) break;
+  }
+  return false;
+}
+
+/** Whether an element with this computed overflow lets the viewer scroll it. */
+function overflowScrolls(overflow: string): boolean {
+  return overflow === "auto" || overflow === "scroll" || overflow === "overlay";
+}
+
+/**
  * The Timeline's one Card: a popup showing an Item, placed beside it within `root`. Opening
  * it for another Item replaces what it showed. It closes through its close control, on
  * Escape, and on a click outside `root`; `root` decides what its other clicks do. `Kind` is the
@@ -178,6 +222,7 @@ export function createCardPopup<Kind extends string>(
       element.append(closeControl(), content);
       // Pressing inside the Card, to select its text, does not start a pan of the Timeline.
       element.addEventListener("pointerdown", (event) => event.stopPropagation());
+      keepWheelInside(element);
 
       root.append(element);
       placeVertically(element, placed.element);

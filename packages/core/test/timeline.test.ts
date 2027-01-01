@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createTimeline,
   type DataSource,
@@ -1464,6 +1464,173 @@ describe("Cards", () => {
     // The library does not load Item Details yet; "Item Details on Card open" (#17) adds them
     // to what the renderer is given and renders the open Card again when they arrive.
     it.todo("renders the open Card again with its Item Details once they arrive");
+  });
+
+  describe("scrolling with the wheel", () => {
+    // The Timeline is laid out 730.5 px wide, so a wheel over it would zoom, and the
+    // Spitfire's place shows whether the visible range changed.
+    const spitfireLeft = (2255 / 7305) * 100;
+    let style: HTMLStyleElement;
+
+    async function openSpitfireCard(
+      options: { renderCard?: TimelineOptions["renderCard"] } = {},
+    ): Promise<HTMLElement> {
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+        new DOMRect(0, 0, 730.5, 400),
+      );
+      await mountWithItems([spitfire], options);
+      click(renderedItem("spitfire"));
+      return openCard();
+    }
+
+    /**
+     * Gives `element` the scroll geometry a browser would lay it out with: `contentPx` of
+     * content in a `boxPx` tall box, scrolled down by `scrolledPx`. happy-dom does no layout.
+     */
+    function layOutScroll(
+      element: Element,
+      geometry: { boxPx: number; contentPx: number; scrolledPx: number },
+    ) {
+      Object.defineProperties(element, {
+        clientHeight: { configurable: true, value: geometry.boxPx },
+        scrollHeight: { configurable: true, value: geometry.contentPx },
+        scrollTop: { configurable: true, value: geometry.scrolledPx },
+      });
+    }
+
+    /** Turns the wheel over `target`; a positive deltaY scrolls down. */
+    function wheel(target: Element, deltaY: number, fields: WheelEventInit = {}): WheelEvent {
+      const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY, ...fields });
+      // happy-dom's WheelEvent leaves out the MouseEvent fields a browser's has.
+      Object.defineProperty(event, "clientX", { value: fields.clientX ?? 225.5 });
+      target.dispatchEvent(event);
+      return event;
+    }
+
+    function description(card: HTMLElement): Element {
+      const element = card.querySelector(".chronographia-card-description");
+      if (!element) throw new Error("The Card has no description");
+      return element;
+    }
+
+    beforeEach(() => {
+      // As a host's CSS would, the Card scrolls content taller than it. Set by its longhand,
+      // because happy-dom does not expand the overflow shorthand into it as a browser does.
+      style = document.createElement("style");
+      style.textContent = ".chronographia-card { overflow-y: auto; }";
+      document.head.append(style);
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      style.remove();
+    });
+
+    it("leaves a wheel over an overflowing Card to scroll its content, without zooming", async () => {
+      const card = await openSpitfireCard();
+      layOutScroll(card, { boxPx: 200, contentPx: 500, scrolledPx: 100 });
+
+      // Not prevented, so the browser scrolls the Card's content.
+      expect(wheel(description(card), 100).defaultPrevented).toBe(false);
+      expect(wheel(description(card), -100).defaultPrevented).toBe(false);
+      expect(leftPercent(renderedItem("spitfire"))).toBeCloseTo(spitfireLeft, 6);
+    });
+
+    it("does nothing with a wheel up over a Card scrolled to the top", async () => {
+      const card = await openSpitfireCard();
+      layOutScroll(card, { boxPx: 200, contentPx: 500, scrolledPx: 0 });
+
+      // Prevented, so the page does not scroll either.
+      expect(wheel(description(card), -100).defaultPrevented).toBe(true);
+      expect(leftPercent(renderedItem("spitfire"))).toBeCloseTo(spitfireLeft, 6);
+    });
+
+    it("does nothing with a wheel down over a Card scrolled to the bottom", async () => {
+      const card = await openSpitfireCard();
+      layOutScroll(card, { boxPx: 200, contentPx: 500, scrolledPx: 300 });
+
+      expect(wheel(description(card), 100).defaultPrevented).toBe(true);
+      expect(leftPercent(renderedItem("spitfire"))).toBeCloseTo(spitfireLeft, 6);
+    });
+
+    it("does nothing with a wheel over a Card whose content fits", async () => {
+      const card = await openSpitfireCard();
+      layOutScroll(card, { boxPx: 200, contentPx: 200, scrolledPx: 0 });
+
+      expect(wheel(description(card), 100).defaultPrevented).toBe(true);
+      expect(wheel(description(card), -100).defaultPrevented).toBe(true);
+      expect(leftPercent(renderedItem("spitfire"))).toBeCloseTo(spitfireLeft, 6);
+    });
+
+    it("does nothing with a wheel over a Card the host's CSS does not let scroll", async () => {
+      style.textContent = ".chronographia-card { overflow-y: hidden; }";
+      const card = await openSpitfireCard();
+      layOutScroll(card, { boxPx: 200, contentPx: 500, scrolledPx: 100 });
+
+      expect(wheel(description(card), 100).defaultPrevented).toBe(true);
+      expect(leftPercent(renderedItem("spitfire"))).toBeCloseTo(spitfireLeft, 6);
+    });
+
+    it("does nothing with a sideways wheel over a Card that does not scroll sideways", async () => {
+      const card = await openSpitfireCard();
+      layOutScroll(card, { boxPx: 200, contentPx: 500, scrolledPx: 100 });
+
+      expect(wheel(description(card), 0, { deltaX: 50 }).defaultPrevented).toBe(true);
+    });
+
+    it("leaves a wheel over a scrolling part of the host's Card content to scroll it", async () => {
+      const card = await openSpitfireCard({
+        renderCard: () => {
+          const list = document.createElement("div");
+          list.className = "host-list";
+          list.style.overflowY = "auto";
+          list.append(document.createElement("p"));
+          return list;
+        },
+      });
+      // The Card itself fits, but the host's list inside it scrolls.
+      layOutScroll(card, { boxPx: 200, contentPx: 200, scrolledPx: 0 });
+      const list = card.querySelector(".host-list");
+      if (!list) throw new Error("The host's content is not in the Card");
+      layOutScroll(list, { boxPx: 100, contentPx: 300, scrolledPx: 0 });
+      const paragraph = list.querySelector("p") ?? list;
+
+      expect(wheel(paragraph, 100).defaultPrevented).toBe(false);
+      // The list is at its top and the Card fits, so a wheel up has nothing to scroll.
+      expect(wheel(paragraph, -100).defaultPrevented).toBe(true);
+      expect(leftPercent(renderedItem("spitfire"))).toBeCloseTo(spitfireLeft, 6);
+    });
+
+    it("still zooms with a wheel over the Timeline outside the open Card", async () => {
+      await openSpitfireCard();
+      const thread = container.querySelector(".chronographia-thread") ?? container;
+
+      // Zooming in around a point right of the Spitfire moves it left.
+      expect(wheel(thread, -100, { clientX: 500 }).defaultPrevented).toBe(true);
+      expect(leftPercent(renderedItem("spitfire"))).toBeLessThan(spitfireLeft - 1);
+    });
+  });
+
+  it("does not pan the Timeline on a drag inside the Card, and leaves its text selectable", async () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 730.5, 400),
+    );
+    try {
+      await mountWithItems([spitfire]);
+      click(renderedItem("spitfire"));
+      const text = openCard().querySelector(".chronographia-card-description") ?? container;
+
+      const press = pointer("pointerdown", 300);
+      text.dispatchEvent(press);
+      text.dispatchEvent(pointer("pointermove", 200));
+      text.dispatchEvent(pointer("pointerup", 200));
+
+      // Not prevented, so the browser selects the text the pointer moves across.
+      expect(press.defaultPrevented).toBe(false);
+      expect(leftPercent(renderedItem("spitfire"))).toBeCloseTo((2255 / 7305) * 100, 6);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it("removes an open Card when the Timeline is destroyed", async () => {
