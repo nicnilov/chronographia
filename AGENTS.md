@@ -1,6 +1,19 @@
 # AGENTS.md
 
-Everything an agent needs to know about this project lives in the repo, in version control: here, in `docs/`, `GLOSSARY.md`, the README, and the GitHub issues and PRs. Auto memory is off (`.claude/settings.json`). When the user decides something worth keeping, propose where in the repo it goes.
+Everything an agent needs to know about this project lives in the repo, in version control: here, in `docs/`, `GLOSSARY.md`, the README, and the GitHub issues and PRs. Auto memory is off (`.claude/settings.json`).
+
+## Recording what the user says
+
+Whatever the user says that is worth keeping goes into the repo, where every session sees it:
+
+- a term → `GLOSSARY.md`
+- a decision made that passes the ADR bar → `docs/adr/`
+- a change to the design → the spec issue (propose the amendment)
+- anything else: a direction, a constraint, an open question → `docs/design-notes.md`
+
+A ticket or PR comment links to the entry rather than being its only copy. Propose the entry when the user says it, and record it once they agree.
+
+@docs/design-notes.md
 
 ## Branches and pull requests
 
