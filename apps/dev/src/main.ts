@@ -56,9 +56,12 @@ async function idOfSlug(slug: string): Promise<string> {
 
 /** Mounts the Timeline, showing the Lineage whose Root has id `lineageRootId`, if given. */
 function showTimeline(lineageRootId: string | undefined): void {
-  // Reports on the page how each load went, around the dev server's Data Source.
+  // Reports on the page how the latest load went, around the dev server's Data Source. The
+  // Timeline loads window by window as the viewer pans and zooms; the dev server's console logs
+  // each request.
   const devServerDataSource = createDevServerDataSource({
     baseUrl,
+    milestoneKinds,
     latency,
     lineage: lineageRootId === undefined ? undefined : { rootId: lineageRootId, relationKinds },
   });
@@ -69,7 +72,8 @@ function showTimeline(lineageRootId: string | undefined): void {
         const threadWindow = await devServerDataSource.loadThread(request);
         const elapsedMs = Math.round(performance.now() - startedAt);
         const count = threadWindow.items.length;
-        itemsStatusElement.textContent = `Loaded ${count} Items in ${elapsedMs} ms.`;
+        const { start, end } = request.window;
+        itemsStatusElement.textContent = `Loaded ${count} Items from ${start.toISOString()} to ${end.toISOString()} in ${elapsedMs} ms.`;
         return threadWindow;
       } catch (error) {
         itemsStatusElement.textContent = `Could not load Items: dev server ${unreachable}`;

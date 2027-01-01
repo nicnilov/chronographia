@@ -17,7 +17,13 @@ export interface ThreadSelection {
 /** What the Timeline asks a Data Source for when it loads a Thread. */
 export interface ThreadRequest {
   readonly thread: ThreadSelection;
-  /** The stretch of time whose Items are wanted. */
+  /**
+   * The stretch of time whose Items are wanted: those placed from its `start`, included, up to
+   * its `end`, excluded. The Timeline asks window by window as the viewer pans and zooms, for
+   * the stretches of the visible range it has not asked for yet, so windows it asks for never
+   * overlap. A window can reach past the visible range, but never past the Timeline's time
+   * bounds.
+   */
   readonly window: TimeRange;
   /** Aborted when the Timeline no longer needs the response, such as when it is destroyed. */
   readonly signal: AbortSignal;
@@ -28,6 +34,11 @@ export interface ThreadRequest {
  * on the Timeline, and `Data` the type of the host's own keys on an Item.
  */
 export interface ThreadWindow<Kind extends string = string, Data = unknown> {
+  /**
+   * The Thread's Items within the window. The Timeline draws them beside those already drawn;
+   * an Item it has already drawn, by id, such as a Lineage Root that comes with every window, is
+   * drawn once.
+   */
   readonly items: readonly Item<Kind, Data>[];
 }
 
@@ -40,6 +51,9 @@ export interface ThreadWindow<Kind extends string = string, Data = unknown> {
  * valid (ADR-0003).
  */
 export interface DataSource<Kind extends string = string, Data = unknown> {
-  /** Loads a Thread's Items within a time window. */
+  /**
+   * Loads a Thread's Items within a time window. The Timeline stays interactive while a request
+   * is pending, and may have several pending at once.
+   */
   loadThread(request: ThreadRequest): Promise<ThreadWindow<Kind, Data>>;
 }

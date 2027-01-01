@@ -1,10 +1,15 @@
-import type { DataSource, ThreadWindow } from "@chronographia/core";
+import type { DataSource, ThreadWindow, TimeRange } from "@chronographia/core";
 // Type-only, so nothing from the dev server reaches the browser bundle.
 import type { SampleItemData, SampleMilestoneKind } from "@chronographia/dev-server";
 
 export interface DevServerDataSourceOptions {
   /** Where the dev server is reached, such as "/api". */
   readonly baseUrl: string;
+  /**
+   * The Milestone kinds declared on the Timeline, in placement priority order, sent with each
+   * request so the dev server places Items in windows by the Timeline's own rules.
+   */
+  readonly milestoneKinds: readonly SampleMilestoneKind[];
   /**
    * Artificial latency the dev server adds to each response, in milliseconds, as the text of
    * its `latency` query parameter. The dev server validates it.
@@ -38,23 +43,29 @@ export async function getJson(url: string, init?: RequestInit): Promise<unknown>
 export function createDevServerDataSource(
   options: DevServerDataSourceOptions,
 ): DataSource<SampleMilestoneKind, SampleItemData> {
-  function url(path: string): string {
+  /** The URL of the dev server's windowed query for the Thread's Items within `window`. */
+  function itemsUrl(window: TimeRange): string {
     const query = new URLSearchParams();
+    // ISO 8601 in UTC, which the dev server reads exactly, whatever its own time zone.
+    query.set("from", window.start.toISOString());
+    query.set("to", window.end.toISOString());
+    for (const kind of options.milestoneKinds) query.append("milestoneKind", kind);
     if (options.latency !== undefined) query.set("latency", options.latency);
     if (options.lineage !== undefined) {
       query.set("lineage", options.lineage.rootId);
       for (const kind of options.lineage.relationKinds) query.append("lineageRelation", kind);
     }
-    const search = query.toString();
-    return `${options.baseUrl}${path}${search === "" ? "" : `?${search}`}`;
+    return `${options.baseUrl}/items?${query}`;
   }
 
   return {
-    async loadThread({ signal }): Promise<ThreadWindow<SampleMilestoneKind, SampleItemData>> {
-      // The dev server answers windowed queries (see its README), but this adapter does not
-      // send the window yet, so every request gets the whole Main View (every Lineage Root), or
-      // the whole Lineage. The /items body is exactly a ThreadWindow.
-      return (await getJson(url("/items"), { signal })) as ThreadWindow<
+    async loadThread({
+      window,
+      signal,
+    }): Promise<ThreadWindow<SampleMilestoneKind, SampleItemData>> {
+      // The dev server answers the Main View's Items, or the Lineage's, within the window (a
+      // Lineage's Root with every window). The /items body is exactly a ThreadWindow.
+      return (await getJson(itemsUrl(window), { signal })) as ThreadWindow<
         SampleMilestoneKind,
         SampleItemData
       >;

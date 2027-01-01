@@ -26,6 +26,12 @@ export interface DevServerOptions {
    * stored: `root` is never filled in per request (ADR-0004).
    */
   dataset?: Dataset;
+  /**
+   * Called with a line for each request answered, giving its method, its URL with the query
+   * decoded, such as the window it asks for, and the response status. Defaults to logging
+   * nothing; the dev server's `main.ts` prints each line, so windowed loading can be watched.
+   */
+  log?: (line: string) => void;
 }
 
 function sendJson(response: ServerResponse, status: number, body: unknown): void {
@@ -254,6 +260,15 @@ function route(
   sendJson(response, 404, { error: "not found" });
 }
 
+/** A request URL with its escapes decoded, for the log, or as sent when it can't be decoded. */
+function readableUrl(url: string): string {
+  try {
+    return decodeURIComponent(url);
+  } catch {
+    return url;
+  }
+}
+
 export function createDevServer(options: DevServerOptions = {}) {
   const latencyMs = options.latencyMs ?? 0;
   const dataset = options.dataset ?? sampleDataset;
@@ -264,5 +279,6 @@ export function createDevServer(options: DevServerOptions = {}) {
 
     if (requestLatencyMs > 0) await delay(requestLatencyMs);
     route(dataset, request, response, pathname, searchParams);
+    options.log?.(`${request.method} ${readableUrl(request.url ?? "/")} -> ${response.statusCode}`);
   });
 }

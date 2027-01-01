@@ -616,3 +616,23 @@ describe("dev server sample ids and slugs", () => {
     expect(bySlug.status).toBe(404);
   });
 });
+
+describe("dev server request log", () => {
+  it("logs each request with its window and status, so windowed loading can be watched", async () => {
+    const lines: string[] = [];
+    const baseUrl = await start({ log: (line) => lines.push(line) });
+
+    const { status } = await getItems(baseUrl, {
+      from: "1940-01-01T00:00:00.000Z",
+      to: "1945-01-01T00:00:00.000Z",
+      milestoneKind: "first-flight",
+    });
+
+    expect(status).toBe(200);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain(
+      "GET /items?from=1940-01-01T00:00:00.000Z&to=1945-01-01T00:00:00.000Z&milestoneKind=first-flight",
+    );
+    expect(lines[0]).toContain("200");
+  });
+});
