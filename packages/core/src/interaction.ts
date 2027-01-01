@@ -107,3 +107,55 @@ function zoomFactor(event: WheelEvent): number {
         : event.deltaY;
   return zoomPer100Px ** (deltaPx / 100);
 }
+
+/** How far, in pixels, the pointer can move between press and release for a click to count. */
+const clickTolerancePx = 4;
+
+/**
+ * Reports each click on `root` that is not the end of a drag, with the node the pointer was
+ * pressed on. A browser may fire the click at `root` itself when a drag has captured the
+ * pointer, so the pressed node, not the click's target, says what was clicked.
+ */
+export function clickWithoutDragging(
+  root: HTMLElement,
+  onClick: (pressedNode: Node, event: MouseEvent) => void,
+): void {
+  let press:
+    | {
+        readonly pointerId: number;
+        readonly node: Node;
+        readonly clientX: number;
+        readonly clientY: number;
+        dragged: boolean;
+      }
+    | undefined;
+  root.addEventListener("pointerdown", (event) => {
+    press =
+      event.isPrimary && event.button === 0 && event.target instanceof Node
+        ? {
+            pointerId: event.pointerId,
+            node: event.target,
+            clientX: event.clientX,
+            clientY: event.clientY,
+            dragged: false,
+          }
+        : undefined;
+  });
+  function track(event: PointerEvent): void {
+    if (event.pointerId !== press?.pointerId) return;
+    const movedPx = Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY);
+    if (movedPx > clickTolerancePx) press.dragged = true;
+  }
+  root.addEventListener("pointermove", track);
+  root.addEventListener("pointerup", track);
+  root.addEventListener("pointercancel", () => {
+    press = undefined;
+  });
+  root.addEventListener("click", (event) => {
+    const pressed = press;
+    press = undefined;
+    if (pressed?.dragged) return;
+    const node = pressed?.node ?? event.target;
+    if (node instanceof Node) onClick(node, event);
+  });
+}

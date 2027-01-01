@@ -1063,3 +1063,332 @@ describe("Zooming with the wheel", () => {
     expect(fake.requests).toHaveLength(1);
   });
 });
+
+describe("Cards", () => {
+  /** A Hurricane first flown 1935-11-06, beside the Spitfire. */
+  const hurricane = item({
+    id: "hurricane",
+    milestones: { "first-flight": { date: "1935-11-06" } },
+  });
+
+  async function mountWithItems(...items: Item[]) {
+    const fake = scriptedDataSource();
+    mount(fake.dataSource);
+    fake.lastRequest().respond({ items });
+    await settle();
+    return fake;
+  }
+
+  function renderedItem(id: string): HTMLElement {
+    const element = container.querySelector<HTMLElement>(
+      `.chronographia-item[data-item-id="${id}"]`,
+    );
+    if (!element) throw new Error(`Item ${id} is not rendered`);
+    return element;
+  }
+
+  /** Clicks an element as a viewer would: press, release, then the click the browser fires. */
+  function click(target: Element, clientX = 100) {
+    target.dispatchEvent(pointer("pointerdown", clientX));
+    target.dispatchEvent(pointer("pointerup", clientX));
+    target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX }));
+  }
+
+  function cards(): HTMLElement[] {
+    return [...container.querySelectorAll<HTMLElement>(".chronographia-card")];
+  }
+
+  function openCard(): HTMLElement {
+    const [card, ...others] = cards();
+    if (!card) throw new Error("No Card is open");
+    expect(others).toHaveLength(0);
+    return card;
+  }
+
+  it("opens a Card showing the clicked Item's title, image and short description", async () => {
+    await mountWithItems(spitfire, hurricane);
+
+    click(renderedItem("spitfire"));
+
+    const card = openCard();
+    expect(card.querySelector(".chronographia-card-title")?.textContent).toBe("Title of spitfire");
+    expect(card.querySelector(".chronographia-card-description")?.textContent).toBe(
+      "Description of spitfire",
+    );
+    expect(card.querySelector<HTMLImageElement>(".chronographia-card-image")?.src).toBe(
+      "https://example.test/spitfire.png",
+    );
+  });
+
+  it("replaces an open Card when another Item is clicked", async () => {
+    await mountWithItems(spitfire, hurricane);
+    click(renderedItem("spitfire"));
+
+    click(renderedItem("hurricane"));
+
+    expect(openCard().querySelector(".chronographia-card-title")?.textContent).toBe(
+      "Title of hurricane",
+    );
+  });
+
+  it("closes the Card through its close control", async () => {
+    await mountWithItems(spitfire);
+    click(renderedItem("spitfire"));
+
+    const close = openCard().querySelector<HTMLButtonElement>("button.chronographia-card-close");
+    if (!close) throw new Error("The Card has no close control");
+    expect(close.getAttribute("aria-label")).toBe("Close");
+    click(close);
+
+    expect(cards()).toHaveLength(0);
+  });
+
+  it("closes the Card when the viewer presses Escape", async () => {
+    await mountWithItems(spitfire);
+    click(renderedItem("spitfire"));
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
+    expect(cards()).toHaveLength(0);
+  });
+
+  it("keeps the Card open when the viewer presses another key", async () => {
+    await mountWithItems(spitfire);
+    click(renderedItem("spitfire"));
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+
+    expect(cards()).toHaveLength(1);
+  });
+
+  it("closes the Card on a click outside the Timeline", async () => {
+    await mountWithItems(spitfire);
+    click(renderedItem("spitfire"));
+
+    click(document.body);
+
+    expect(cards()).toHaveLength(0);
+  });
+
+  it("closes the Card on a click on the Timeline away from any Item", async () => {
+    await mountWithItems(spitfire);
+    click(renderedItem("spitfire"));
+
+    click(container.querySelector(".chronographia-thread") ?? container);
+
+    expect(cards()).toHaveLength(0);
+  });
+
+  it("keeps the Card open on a click inside it", async () => {
+    await mountWithItems(spitfire);
+    click(renderedItem("spitfire"));
+
+    click(openCard().querySelector(".chronographia-card-description") ?? container);
+
+    expect(cards()).toHaveLength(1);
+  });
+
+  it("does not open a Card when a drag starts on an Item", async () => {
+    await mountWithItems(spitfire);
+    const target = renderedItem("spitfire");
+
+    target.dispatchEvent(pointer("pointerdown", 100));
+    target.dispatchEvent(pointer("pointermove", 140));
+    target.dispatchEvent(pointer("pointerup", 140));
+    // A browser still fires a click after a drag, at the element that captured the pointer.
+    container
+      .querySelector(".chronographia-timeline")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: 140 }));
+
+    expect(cards()).toHaveLength(0);
+  });
+
+  it("keeps the Card open when the viewer drags the Timeline", async () => {
+    await mountWithItems(spitfire);
+    click(renderedItem("spitfire"));
+    const thread = container.querySelector(".chronographia-thread") ?? container;
+
+    thread.dispatchEvent(pointer("pointerdown", 100));
+    thread.dispatchEvent(pointer("pointermove", 140));
+    thread.dispatchEvent(pointer("pointerup", 140));
+    thread.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+
+    expect(cards()).toHaveLength(1);
+  });
+
+  it("opens the Card for an Item clicked while the pointer is captured by the Timeline", async () => {
+    await mountWithItems(spitfire);
+    const timelineRoot = container.querySelector(".chronographia-timeline");
+    if (!timelineRoot) throw new Error("No Timeline rendered");
+
+    // A browser fires the click at the element holding pointer capture, not at the Item.
+    renderedItem("spitfire").dispatchEvent(pointer("pointerdown", 100));
+    timelineRoot.dispatchEvent(pointer("pointerup", 101));
+    timelineRoot.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+
+    expect(openCard().dataset.itemId).toBe("spitfire");
+  });
+
+  it("places the Card at its Item's place in time and keeps it there as the Timeline pans", async () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 730.5, 400),
+    );
+    try {
+      await mountWithItems(spitfire);
+      click(renderedItem("spitfire"));
+      expect(leftPercent(openCard())).toBeCloseTo((2255 / 7305) * 100, 6);
+
+      // Dragging left by 36.5 px pans by 365 days.
+      const thread = container.querySelector(".chronographia-thread") ?? container;
+      thread.dispatchEvent(pointer("pointerdown", 400));
+      thread.dispatchEvent(pointer("pointermove", 363.5));
+      thread.dispatchEvent(pointer("pointerup", 363.5));
+
+      expect(leftPercent(openCard())).toBeCloseTo((1890 / 7305) * 100, 6);
+      expect(leftPercent(openCard())).toBeCloseTo(leftPercent(renderedItem("spitfire")), 6);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  /** First flown 1945-01-01, 5479 days into the default range: three quarters across it. */
+  const meteor = item({ id: "meteor", milestones: { "first-flight": { date: "1945-01-01" } } });
+
+  /** A `right` given in percent, as a number. */
+  function rightPercent(element: HTMLElement): number {
+    const match = /^(-?[\d.]+)%$/.exec(element.style.right);
+    if (!match?.[1]) throw new Error(`Unexpected right "${element.style.right}"`);
+    return Number(match[1]);
+  }
+
+  it("opens the Card towards the middle of the Timeline, so it stays in view", async () => {
+    await mountWithItems(spitfire, meteor);
+
+    click(renderedItem("spitfire"));
+    // Spitfire sits in the left half, so its Card starts at it and extends to the right.
+    expect(leftPercent(openCard())).toBeCloseTo((2255 / 7305) * 100, 6);
+    expect(openCard().style.right).toBe("");
+
+    click(renderedItem("meteor"));
+    // The Meteor sits in the right half, so its Card ends at it and extends to the left.
+    expect(rightPercent(openCard())).toBeCloseTo(100 - (5479 / 7305) * 100, 6);
+    expect(openCard().style.left).toBe("");
+  });
+
+  it("keeps a Card that extends left at its Item's place in time as the Timeline pans", async () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 730.5, 400),
+    );
+    try {
+      await mountWithItems(meteor);
+      click(renderedItem("meteor"));
+
+      // Dragging left by 36.5 px pans by 365 days.
+      const thread = container.querySelector(".chronographia-thread") ?? container;
+      thread.dispatchEvent(pointer("pointerdown", 400));
+      thread.dispatchEvent(pointer("pointermove", 363.5));
+      thread.dispatchEvent(pointer("pointerup", 363.5));
+
+      expect(rightPercent(openCard())).toBeCloseTo(100 - (5114 / 7305) * 100, 6);
+      expect(openCard().style.left).toBe("");
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  /**
+   * Lays the Timeline out 400 px tall, with each Item 60 px tall at the height `topPx` gives
+   * it, as a host's CSS would stack them.
+   */
+  function layOutItemsAt(topPx: Record<string, number>) {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const top = this.dataset.itemId ? topPx[this.dataset.itemId] : undefined;
+      if (this.classList.contains("chronographia-item") && top !== undefined)
+        return new DOMRect(100, 50 + top, 96, 60);
+      return new DOMRect(0, 50, 730.5, 400);
+    });
+  }
+
+  it("opens the Card below an Item in the top half of the Timeline", async () => {
+    layOutItemsAt({ spitfire: 20 });
+    try {
+      await mountWithItems(spitfire);
+      click(renderedItem("spitfire"));
+
+      expect(openCard().style.top).toBe("80px");
+      expect(openCard().style.bottom).toBe("");
+      // No taller than the room below the Item, so the Timeline does not clip it.
+      expect(openCard().style.maxHeight).toBe("320px");
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("opens the Card above an Item in the bottom half of the Timeline", async () => {
+    layOutItemsAt({ spitfire: 300 });
+    try {
+      await mountWithItems(spitfire);
+      click(renderedItem("spitfire"));
+
+      expect(openCard().style.bottom).toBe("100px");
+      expect(openCard().style.top).toBe("");
+      // No taller than the room above the Item, so the Timeline does not clip it.
+      expect(openCard().style.maxHeight).toBe("300px");
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("leaves the Card's appearance to the host's CSS, wherever it opens", async () => {
+    const style = document.createElement("style");
+    style.textContent = `
+      .chronographia-card { background-color: rgb(1, 2, 3); }
+      .chronographia-card-title { color: rgb(4, 5, 6); }
+    `;
+    document.head.append(style);
+    try {
+      await mountWithItems(spitfire, meteor);
+      // Spitfire in the left half and the Meteor in the right, each in the top and then the
+      // bottom half: the Card opens in all four directions.
+      for (const topPx of [20, 300]) {
+        layOutItemsAt({ spitfire: topPx, meteor: topPx });
+        for (const id of ["spitfire", "meteor"]) {
+          click(renderedItem(id));
+          const card = openCard();
+
+          expect(getComputedStyle(card).backgroundColor).toBe("rgb(1, 2, 3)");
+          const title = card.querySelector(".chronographia-card-title");
+          if (!title) throw new Error("The Card has no title");
+          expect(getComputedStyle(title).color).toBe("rgb(4, 5, 6)");
+          // The library sets only where the Card is and how tall it may be, never how it looks.
+          const inlineProperties = Array.from({ length: card.style.length }, (_, i) =>
+            card.style.item(i),
+          );
+          expect(["bottom", "left", "max-height", "position", "right", "top"]).toEqual(
+            expect.arrayContaining(inlineProperties),
+          );
+        }
+      }
+    } finally {
+      vi.restoreAllMocks();
+      style.remove();
+    }
+  });
+
+  // The Timeline draws Items only once so far, before any Card can be open. These need a
+  // window reload while a Card is open, which arrives with "Windows load as you pan" (#20).
+  it.todo("moves an open Card to its Item among Items redrawn by a window reload");
+  it.todo("closes an open Card when a window reload no longer draws its Item");
+
+  it("removes an open Card when the Timeline is destroyed", async () => {
+    await mountWithItems(spitfire);
+    click(renderedItem("spitfire"));
+
+    timeline?.destroy();
+    timeline = undefined;
+
+    expect(container.childNodes).toHaveLength(0);
+  });
+});

@@ -24,3 +24,8 @@ export function percentOf(fraction: number): string {
 export function percentAt(range: VisibleRange, timeMs: number): string {
   return percentOf((timeMs - range.startMs) / range.durationMs);
 }
+
+/** How far a point in time sits before the end of the visible range, in percent. */
+export function percentBeforeEnd(range: VisibleRange, timeMs: number): string {
+  return percentOf((range.startMs + range.durationMs - timeMs) / range.durationMs);
+}

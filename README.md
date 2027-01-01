@@ -53,6 +53,8 @@ pnpm dev:server  # dev server on http://localhost:3001 (set PORT to change it)
 pnpm dev         # dev page on http://localhost:5173
 ```
 
+Inside a herdr pane, `pnpm dev:panes` does both: it splits the current pane to the right, then splits the new pane down, and runs `pnpm dev:server` in the top one and `pnpm dev` in the bottom one, both in the worktree root. Outside herdr it exits with an error.
+
 The dev page reaches the dev server through the `/api` proxy in `apps/dev/vite.config.ts`. If the dev server runs elsewhere, set `DEV_SERVER_URL` when starting the dev page. Neither needs a build first: both use the core package's TypeScript sources directly. The dev server's endpoints are described in `apps/dev-server/README.md`.
 
 ## Placing Items

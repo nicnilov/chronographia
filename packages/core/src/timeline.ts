@@ -1,6 +1,7 @@
 import { createAxis } from "./axis.ts";
+import { createCardPopup } from "./card.ts";
 import type { DataSource, TimeRange } from "./data-source.ts";
-import { panByDragging, zoomByWheel } from "./interaction.ts";
+import { clickWithoutDragging, panByDragging, zoomByWheel } from "./interaction.ts";
 import { createThreadBand } from "./placement.ts";
 import { calendarTimeModel } from "./time-model.ts";
 import type { VisibleRange, ZoomBounds } from "./visible-range.ts";
@@ -77,6 +78,8 @@ export function createTimeline<const Kind extends string>(
   const thread = createThreadBand(milestoneKinds, timeModel);
   root.append(thread.element);
 
+  const card = createCardPopup(root);
+
   // Items are placed in percent, so they follow a resize by themselves, but how many ticks fit
   // depends on the width. This also draws the ticks for a Timeline mounted before it had one.
   const resizeObserver =
@@ -85,11 +88,12 @@ export function createTimeline<const Kind extends string>(
       : new ResizeObserver(() => axis.render(range));
   resizeObserver?.observe(root);
 
-  /** Moves the axis and the drawn Items to a new visible range. */
+  /** Moves the axis, the drawn Items and an open Card to a new visible range. */
   function moveTo(newRange: VisibleRange): void {
     range = newRange;
     axis.render(range);
     thread.position(range);
+    card.position(range);
   }
 
   panByDragging(root, {
@@ -97,6 +101,14 @@ export function createTimeline<const Kind extends string>(
     panTo: (startMs) => moveTo({ ...range, startMs }),
   });
   zoomByWheel(root, zoomBounds, { visibleRange: () => range, zoomTo: moveTo });
+  // Clicking an Item opens its Card, replacing any open one; clicking elsewhere on the
+  // Timeline closes it. The Card handles the clicks that belong to it.
+  clickWithoutDragging(root, (pressedNode, event) => {
+    if (card.ownsClick(pressedNode, event)) return;
+    const placed = thread.placedItemAt(pressedNode);
+    if (placed) card.open(placed, range);
+    else card.close();
+  });
 
   const controller = new AbortController();
   const { signal } = controller;
@@ -104,6 +116,8 @@ export function createTimeline<const Kind extends string>(
     (response) => {
       if (signal.aborted) return;
       thread.drawItems(response.items, range);
+      // An open Card follows its Item to the newly drawn Items, or closes if it is gone.
+      card.reanchor(thread.placedItemWithId, range);
     },
     (error: unknown) => {
       // Once the Timeline has given up on a request, how it ends no longer matters. Other
@@ -115,6 +129,7 @@ export function createTimeline<const Kind extends string>(
   return {
     destroy() {
       controller.abort();
+      card.close();
       resizeObserver?.disconnect();
       root.remove();
     },
