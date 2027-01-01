@@ -3,10 +3,12 @@ import { percentAt, percentOf, type VisibleRange } from "./visible-range.ts";
 
 /**
  * The Timeline's time axis. It sets only the positioning it needs: the axis is
- * `position: relative`, and each tick is `position: absolute` with its `left` set. It ships no
+ * `position: sticky` at the top, above the Items, so it stays in view while the Threads scroll
+ * beneath it, and each tick is `position: absolute` with its `left` set. It ships no
  * stylesheet, so the host page must place the two rows, or major and minor labels overlap:
  *
- * - `.chronographia-axis`: the axis; give it a height that holds both rows.
+ * - `.chronographia-axis`: the axis; give it a height that holds both rows, and a background,
+ *   or Items scrolled beneath it show through.
  * - `.chronographia-axis-row-minor`, `.chronographia-axis-row-major`: the two rows.
  * - `.chronographia-axis-tick` with `.chronographia-axis-tick-minor` or
  *   `.chronographia-axis-tick-major`: a tick; give minor ticks `bottom` and major ticks `top`
@@ -84,7 +86,10 @@ function createTickRow(kind: "minor" | "major") {
 export function createAxis(timeModel: TimeModel): Axis {
   const element = document.createElement("div");
   element.className = "chronographia-axis";
-  element.style.position = "relative";
+  // Sticky, like relative, holds the absolutely placed ticks.
+  element.style.position = "sticky";
+  element.style.top = "0";
+  element.style.zIndex = "1";
   const minorRow = createTickRow("minor");
   const majorRow = createTickRow("major");
   element.append(minorRow.element, majorRow.element);

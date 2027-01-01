@@ -1,10 +1,15 @@
 import { createAxis } from "./axis.ts";
-import { createCardPopup } from "./card.ts";
+import { createCardPopup, type CardRenderer } from "./card.ts";
 import type { DataSource, TimeRange } from "./data-source.ts";
-import { clickWithoutDragging, panByDragging, zoomByWheel } from "./interaction.ts";
+import {
+  clickWithoutDragging,
+  panByDragging,
+  scrollByDragging,
+  zoomByWheel,
+} from "./interaction.ts";
 import { createThreadBand } from "./placement.ts";
-import { calendarTimeModel } from "./time-model.ts";
-import type { VisibleRange, ZoomBounds } from "./visible-range.ts";
+import { calendarTimeModel, type TimeBoundsMs, type TimeModel } from "./time-model.ts";
+import { keepWithin, type VisibleRange, type ZoomBounds } from "./visible-range.ts";
 
 /**
  * How a Timeline is set up. `Kind` is the union of the Milestone kinds it declares, inferred from
@@ -25,16 +30,64 @@ export interface TimelineOptions<Kind extends string = string> {
   readonly milestoneKinds: readonly Kind[];
   /**
    * The stretch of time shown at first. The viewer can pan it by dragging and zoom it with
-   * the wheel. Its duration must lie within `zoomBounds`.
+   * the wheel. Its duration must lie within `zoomBounds`, and it must lie within `timeBounds`.
    */
   readonly visibleRange: TimeRange;
-  /** How far the viewer can zoom: the shortest and longest stretch of time the Timeline shows. */
+  /**
+   * How far the viewer can zoom: the shortest and longest stretch of time the Timeline shows.
+   * Zooming out also stops once the visible range fills `timeBounds`, even if `maxDurationMs` is
+   * longer.
+   */
   readonly zoomBounds: ZoomBounds;
+  /**
+   * The stretch of time the viewer can pan and zoom within, such as the years an application's
+   * history covers: the visible range never starts before it or ends after it. Panning stops at
+   * its edges, and zooming out near an edge shifts the visible range to keep it inside. Left
+   * out, it is the whole supported time range, the whole calendar years JS Date can hold: from
+   * the start of year -271820 to the end of year 275759 (UTC). It must lie within that range, and
+   * last at least `zoomBounds.minDurationMs`.
+   */
+  readonly timeBounds?: TimeRange;
+  /**
+   * Draws the content of an Item's Card. The library still opens, closes and places the Card
+   * around it. Without one, the Card shows the Item's image, title and short description.
+   */
+  readonly renderCard?: CardRenderer<NoInfer<Kind>>;
 }
 
 export interface Timeline {
   /** Removes the Timeline from its container. */
   destroy(): void;
+}
+
+/** The option named `name`, a TimeRange, in the Time Model's milliseconds, checked. */
+function readTimeRange(range: TimeRange, name: string, timeModel: TimeModel): TimeBoundsMs {
+  const startMs = timeModel.timeOfInstant(range.start);
+  const endMs = timeModel.timeOfInstant(range.end);
+  if (startMs === undefined || endMs === undefined) {
+    throw new RangeError(`createTimeline: ${name} start and end must be valid dates`);
+  }
+  if (endMs <= startMs) {
+    throw new RangeError(`createTimeline: ${name} must start before it ends`);
+  }
+  return { startMs, endMs };
+}
+
+/**
+ * The time bounds the visible range is kept within, with the name error messages give them: the
+ * host's `timeBounds`, checked, or else the Time Model's supported time range.
+ */
+function resolveTimeBounds(
+  timeBounds: TimeRange | undefined,
+  timeModel: TimeModel,
+): { readonly bounds: TimeBoundsMs; readonly name: string } {
+  const supported = timeModel.supportedRange;
+  if (!timeBounds) return { bounds: supported, name: "the supported time range" };
+  const bounds = readTimeRange(timeBounds, "timeBounds", timeModel);
+  if (bounds.startMs < supported.startMs || bounds.endMs > supported.endMs) {
+    throw new RangeError("createTimeline: timeBounds must lie within the supported time range");
+  }
+  return { bounds, name: "timeBounds" };
 }
 
 export function createTimeline<const Kind extends string>(
@@ -43,32 +96,43 @@ export function createTimeline<const Kind extends string>(
   const { dataSource, milestoneKinds, visibleRange, zoomBounds } = options;
   // The calendar model is the only Time Model so far.
   const timeModel = calendarTimeModel;
-  const initialStartMs = timeModel.timeOfInstant(visibleRange.start);
-  const initialEndMs = timeModel.timeOfInstant(visibleRange.end);
-  if (initialStartMs === undefined || initialEndMs === undefined) {
-    throw new RangeError("createTimeline: visibleRange start and end must be valid dates");
-  }
-  if (initialEndMs <= initialStartMs) {
-    throw new RangeError("createTimeline: visibleRange must start before it ends");
-  }
+  const { bounds: timeBounds, name: timeBoundsName } = resolveTimeBounds(
+    options.timeBounds,
+    timeModel,
+  );
+  const { startMs: initialStartMs, endMs: initialEndMs } = readTimeRange(
+    visibleRange,
+    "visibleRange",
+    timeModel,
+  );
   const { minDurationMs, maxDurationMs } = zoomBounds;
   if (!(minDurationMs > 0 && Number.isFinite(maxDurationMs) && minDurationMs <= maxDurationMs)) {
     throw new RangeError(
       "createTimeline: zoomBounds must have a positive minDurationMs no greater than a finite maxDurationMs",
     );
   }
+  if (timeBounds.endMs - timeBounds.startMs < minDurationMs) {
+    throw new RangeError("createTimeline: timeBounds must last at least zoomBounds.minDurationMs");
+  }
   const initialDurationMs = initialEndMs - initialStartMs;
   if (initialDurationMs < minDurationMs || initialDurationMs > maxDurationMs) {
     throw new RangeError("createTimeline: visibleRange must last within zoomBounds");
+  }
+  if (initialStartMs < timeBounds.startMs || initialEndMs > timeBounds.endMs) {
+    throw new RangeError(`createTimeline: visibleRange must lie within ${timeBoundsName}`);
   }
   // Panning moves the visible range and zooming changes its duration.
   let range: VisibleRange = { startMs: initialStartMs, durationMs: initialDurationMs };
 
   const root = document.createElement("div");
   root.className = "chronographia-timeline";
-  // Items and ticks panned out of the visible range are hidden rather than drawn beside it.
   root.style.position = "relative";
-  root.style.overflow = "hidden";
+  // The Timeline keeps the height its container is given. Threads grow to hold their Tiers, so
+  // when they are taller than that, the Timeline scrolls vertically, with the axis pinned.
+  root.style.height = "100%";
+  root.style.overflowY = "auto";
+  // Items and ticks panned out of the visible range are hidden rather than drawn beside it.
+  root.style.overflowX = "hidden";
   options.container.append(root);
 
   const axis = createAxis(timeModel);
@@ -78,29 +142,62 @@ export function createTimeline<const Kind extends string>(
   const thread = createThreadBand(milestoneKinds, timeModel);
   root.append(thread.element);
 
-  const card = createCardPopup(root);
+  const card = createCardPopup<Kind>(root, options.renderCard);
 
-  // Items are placed in percent, so they follow a resize by themselves, but how many ticks fit
-  // depends on the width. This also draws the ticks for a Timeline mounted before it had one.
+  /**
+   * Draws the axis, the Items and an open Card across the visible range. A zoom or a resize
+   * may stack the Items anew, and an open Card then follows its Item to its Tier; a pan leaves
+   * every Item in its Tier.
+   */
+  function layOut(): void {
+    axis.render(range);
+    if (thread.position(range)) card.reanchor(thread.placedItemWithId, range);
+    else card.position(range);
+  }
+
+  // Items are placed in percent, so they follow a resize across by themselves, but how many
+  // ticks fit, and which Items' boxes overlap, depends on the width. This also draws the ticks
+  // and stacks the Items for a Timeline mounted before it had one.
   const resizeObserver =
-    typeof ResizeObserver === "undefined"
-      ? undefined
-      : new ResizeObserver(() => axis.render(range));
+    typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(layOut);
   resizeObserver?.observe(root);
 
   /** Moves the axis, the drawn Items and an open Card to a new visible range. */
   function moveTo(newRange: VisibleRange): void {
     range = newRange;
-    axis.render(range);
-    thread.position(range);
-    card.position(range);
+    layOut();
   }
 
-  panByDragging(root, {
-    visibleRange: () => range,
-    panTo: (startMs) => moveTo({ ...range, startMs }),
+  // A press on the vertical scrollbar, which lies past the room inside the Timeline, is left to
+  // the scrollbar, which scrolls the Threads its own way: it does not pan, and does not scroll
+  // as a drag would. Added before the other pointer handling, so it can stop it.
+  root.addEventListener("pointerdown", (event) => {
+    if (event.target !== root || root.clientWidth === 0) return;
+    const insidePx = event.clientX - root.getBoundingClientRect().left - root.clientLeft;
+    if (insidePx >= root.clientWidth) event.stopImmediatePropagation();
   });
-  zoomByWheel(root, zoomBounds, { visibleRange: () => range, zoomTo: moveTo });
+
+  // The Thread spans the visible range, and unlike the Timeline it leaves out a vertical
+  // scrollbar.
+  const timeArea = thread.element;
+  panByDragging(root, {
+    timeArea,
+    visibleRange: () => range,
+    panTo: (startMs) => moveTo(keepWithin({ ...range, startMs }, timeBounds)),
+  });
+  // Zooming out stops once the visible range fills the time bounds, even if zoomBounds allow a
+  // longer one, and a zoom near an edge shifts the range to keep it inside.
+  const boundedZoom: ZoomBounds = {
+    minDurationMs,
+    maxDurationMs: Math.min(maxDurationMs, timeBounds.endMs - timeBounds.startMs),
+  };
+  zoomByWheel(root, boundedZoom, {
+    timeArea,
+    visibleRange: () => range,
+    zoomTo: (newRange) => moveTo(keepWithin(newRange, timeBounds)),
+  });
+  // The same drag scrolls the Threads vertically when they are taller than the Timeline.
+  scrollByDragging(root);
   // Clicking an Item opens its Card, replacing any open one; clicking elsewhere on the
   // Timeline closes it. The Card handles the clicks that belong to it.
   clickWithoutDragging(root, (pressedNode, event) => {

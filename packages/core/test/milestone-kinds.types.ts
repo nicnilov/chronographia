@@ -89,3 +89,11 @@ declare const aircraft: Item<Kind>;
 placementTime(aircraft, milestoneKinds);
 // @ts-expect-error Placement reads only the declared kinds.
 placementTime(aircraft, ["first-flight", "retired"]);
+
+// A Card renderer sees the Items' declared Milestone kinds.
+export const renderCardWithDeclaredKinds: TimelineOptions<Kind>["renderCard"] = ({ item }) =>
+  document.createTextNode(item.milestones["first-flight"]?.date ?? "");
+
+export const renderCardWithUndeclaredKind: TimelineOptions<Kind>["renderCard"] = ({ item }) =>
+  // @ts-expect-error "retired" is not a declared Milestone kind.
+  document.createTextNode(item.milestones.retired?.date ?? "");

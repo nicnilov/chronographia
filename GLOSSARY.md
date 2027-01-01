@@ -53,7 +53,7 @@ The interactive component that shows one or more **Threads** stacked vertically 
 _Avoid_: Chart, visualisation
 
 **Time Model**:
-The pluggable interface through which a **Timeline** reads time and divides it into units. Only a calendar model is built now: millisecond time based on JS `Date`, correctly handling years 0–99, with units from centuries down to days and below, within zoom bounds set per **Timeline**.
+The pluggable interface through which a **Timeline** reads time and divides it into units. Only a calendar model is built now: millisecond time based on JS `Date`, correctly handling years 0–99, with units from centuries down to days and below, within zoom bounds set per **Timeline**, over a supported time range of the whole calendar years inside JS `Date`'s limits, which a **Timeline**'s time bounds can narrow.
 _Avoid_: Calendar, time scale, clock
 
 **Thread**:
@@ -63,6 +63,10 @@ _Avoid_: Lane, row, track, group, swimlane
 **Section**:
 A labelled division of a **Thread** holding the **Items** that share one value of the **Tag** key the **Thread** is grouped by, such as one manufacturer. An **Item** with several values appears in each matching **Section**, and one with no value appears in an Unassigned **Section**.
 _Avoid_: Group, lane, row, category
+
+**Tier**:
+One of the levels inside a **Thread** (or **Section**) that **Items** are stacked into, so their boxes don't overlap; worked out by the library from the current zoom, never by **Relations**.
+_Avoid_: Row, level, lane
 
 **Filter**:
 A condition on **Tags** that narrows which **Items** a **Thread** shows, such as role: civil.

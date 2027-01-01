@@ -2,6 +2,7 @@ import { createTimeline, type DataSource } from "@chronographia/core";
 import type { SampleMilestoneKind } from "@chronographia/dev-server";
 // Relative imports use ".ts": Vite bundles these files directly (bundler resolution), with no tsc emit.
 import { createDevServerDataSource, getJson } from "./dev-server-data-source.ts";
+import { hostCardRenderer } from "./host-card.ts";
 
 function requireElement(id: string): HTMLElement {
   const element = document.getElementById(id);
@@ -15,6 +16,8 @@ const latency = pageParams.get("latency") ?? undefined;
 // The page's own ?lineage= shows that Lineage only, worked out by the dev server along
 // variant-of Relations.
 const lineageRootId = pageParams.get("lineage") ?? undefined;
+// The page's own ?card=default shows the library's default Card instead of the page's own.
+const useDefaultCard = pageParams.get("card") === "default";
 const baseUrl = "/api";
 const relationKinds = ["variant-of"];
 // Every Milestone kind the sample dataset uses, in placement priority order. The typecheck keeps
@@ -75,4 +78,5 @@ createTimeline({
   // out, the axis marks every 50,000 years, or every 100,000 on an axis narrower than about
   // 640 px.
   zoomBounds: { minDurationMs: 10, maxDurationMs: 2 * 8.64e15 },
+  ...(!useDefaultCard && { renderCard: hostCardRenderer(milestoneKinds) }),
 });
