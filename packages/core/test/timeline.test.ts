@@ -1787,9 +1787,9 @@ describe("Time bounds", () => {
 
   /** Turns the wheel over the Thread, as in "Zooming with the wheel": a positive deltaY zooms out. */
   function wheel(clientX: number, deltaY: number) {
-    const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY });
-    Object.defineProperty(event, "clientX", { value: clientX });
-    container.querySelector(".chronographia-thread")?.dispatchEvent(event);
+    container
+      .querySelector(".chronographia-thread")
+      ?.dispatchEvent(wheelEvent(clientX, { deltaY }));
   }
 
   it("rejects time bounds with an invalid date, or that do not start before they end", () => {
