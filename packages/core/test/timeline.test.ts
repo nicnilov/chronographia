@@ -71,7 +71,7 @@ const day = 24 * 60 * 60 * 1000;
 function mount(
   dataSource: DataSource,
   options: {
-    placementMilestones?: readonly string[];
+    milestoneKinds?: readonly string[];
     visibleRange?: TimeRange;
     zoomBounds?: TimelineOptions["zoomBounds"];
   } = {},
@@ -81,7 +81,7 @@ function mount(
   timeline = createTimeline({
     container,
     dataSource,
-    placementMilestones: options.placementMilestones ?? ["first-flight"],
+    milestoneKinds: options.milestoneKinds ?? ["first-flight"],
     visibleRange: options.visibleRange ?? visibleRange,
     // From a day to 1000 years, wide enough that the bounds only matter where a test sets them.
     zoomBounds: options.zoomBounds ?? { minDurationMs: day, maxDurationMs: 365_250 * day },
@@ -173,7 +173,7 @@ describe("Timeline Items", () => {
 
   it("places an Item by the first configured Placement Milestone, not by other Milestones", async () => {
     const fake = scriptedDataSource();
-    mount(fake.dataSource, { placementMilestones: ["development-start", "first-flight"] });
+    mount(fake.dataSource, { milestoneKinds: ["development-start", "first-flight"] });
 
     fake.lastRequest().respond({
       items: [
@@ -194,7 +194,7 @@ describe("Timeline Items", () => {
 
   it("places an Item without the first Placement Milestone by the next one it has", async () => {
     const fake = scriptedDataSource();
-    mount(fake.dataSource, { placementMilestones: ["development-start", "first-flight"] });
+    mount(fake.dataSource, { milestoneKinds: ["development-start", "first-flight"] });
 
     fake.lastRequest().respond({
       items: [
@@ -214,23 +214,42 @@ describe("Timeline Items", () => {
     expect(leftPercent(element)).toBeCloseTo((2255 / 7305) * 100, 6);
   });
 
-  it("leaves out an Item with none of the Placement Milestones and still draws the others", async () => {
+  it("places an Item with none of the higher-priority kinds by the first declared kind it has", async () => {
     const fake = scriptedDataSource();
-    mount(fake.dataSource, { placementMilestones: ["development-start", "first-flight"] });
+    mount(fake.dataSource, {
+      milestoneKinds: ["development-start", "first-flight", "service-entry", "retired"],
+    });
 
     fake.lastRequest().respond({
       items: [
-        spitfire,
-        item({ id: "mig-21bis", milestones: { "service-entry": { date: "1940-01-01" } } }),
-        item({ id: "miles-m52", milestones: { "development-start": { date: "1940-01-01" } } }),
+        item({
+          id: "mig-21bis",
+          milestones: { retired: { date: "1949-01-01" }, "service-entry": { date: "1940-01-01" } },
+        }),
       ],
     });
     await settle();
 
-    expect(renderedItems().map((element) => element.dataset.itemId)).toEqual([
-      "spitfire",
-      "miles-m52",
-    ]);
+    const [element] = renderedItems();
+    expect(element?.dataset.itemId).toBe("mig-21bis");
+    expect(leftPercent(element)).toBeCloseTo((3652 / 7305) * 100, 6);
+  });
+
+  it.each([
+    ["no Milestone", {}],
+    ["only an undeclared kind", { "service-entry": { date: "1940-01-01" } }],
+  ])("does not throw on an Item with %s, and still draws the others", async (_, milestones) => {
+    const fake = scriptedDataSource();
+    mount(fake.dataSource, { milestoneKinds: ["development-start", "first-flight"] });
+
+    // Such an Item breaks the rule that every Item has a declared Milestone, so it can only
+    // reach the Timeline by getting past the types.
+    fake.lastRequest().respond({
+      items: [spitfire, item({ id: "broken", milestones: milestones as Milestones })],
+    });
+    await settle();
+
+    expect(renderedItems().map((element) => element.dataset.itemId)).toEqual(["spitfire"]);
   });
 
   it("places an Item dated in the years 0 to 99 in that year, not in 1900 to 1999", async () => {
@@ -283,7 +302,7 @@ describe("Timeline Items", () => {
 
   it("does not fall back to the next Placement Milestone when the first one it has cannot be read", async () => {
     const fake = scriptedDataSource();
-    mount(fake.dataSource, { placementMilestones: ["development-start", "first-flight"] });
+    mount(fake.dataSource, { milestoneKinds: ["development-start", "first-flight"] });
 
     fake.lastRequest().respond({
       items: [

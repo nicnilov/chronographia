@@ -23,16 +23,23 @@ export interface ThreadRequest {
   readonly signal: AbortSignal;
 }
 
-/** A Data Source's answer to a ThreadRequest. */
-export interface ThreadWindow {
-  readonly items: readonly Item[];
+/**
+ * A Data Source's answer to a ThreadRequest. `Kind` is the union of the Milestone kinds declared
+ * on the Timeline.
+ */
+export interface ThreadWindow<Kind extends string = string> {
+  readonly items: readonly Item<Kind>[];
 }
 
 /**
  * What the host page provides to answer the Timeline's requests for data. The Timeline calls
  * it; the host decides how to fetch (HTTP, static files, in-memory data, ...).
+ *
+ * `Kind` is the union of the Milestone kinds declared on the Timeline. The Items a Data Source
+ * serves are assumed valid: each has at least one Milestone, all of declared kinds. The rule is
+ * checked where the data is inserted, not by the Timeline or the Data Source (ADR-0003).
  */
-export interface DataSource {
+export interface DataSource<Kind extends string = string> {
   /** Loads a Thread's Items within a time window. */
-  loadThread(request: ThreadRequest): Promise<ThreadWindow>;
+  loadThread(request: ThreadRequest): Promise<ThreadWindow<Kind>>;
 }

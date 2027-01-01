@@ -5,16 +5,25 @@ import { createThreadBand } from "./placement.ts";
 import { calendarTimeModel } from "./time-model.ts";
 import type { VisibleRange, ZoomBounds } from "./visible-range.ts";
 
-export interface TimelineOptions {
+/**
+ * How a Timeline is set up. `Kind` is the union of the Milestone kinds it declares, inferred from
+ * `milestoneKinds`.
+ */
+export interface TimelineOptions<Kind extends string = string> {
   /** The element the Timeline mounts into. */
   readonly container: HTMLElement;
-  /** Answers the Timeline's requests for Items. */
-  readonly dataSource: DataSource;
   /**
-   * Milestone names in order of preference. An Item is placed at the first of these
-   * Milestones it has; an Item with none of them is not drawn.
+   * Answers the Timeline's requests for Items. Every Item it serves has at least one Milestone,
+   * and each is of a kind in `milestoneKinds` (ADR-0003). The Timeline does not check this, but
+   * an Item that breaks the rule is left out rather than breaking the Timeline.
    */
-  readonly placementMilestones: readonly string[];
+  readonly dataSource: NoInfer<DataSource<Kind>>;
+  /**
+   * Every Milestone kind an Item may have, such as `["development-start", "first-flight"]`, in
+   * placement priority order: an Item is placed at its Placement Milestone, the first of these
+   * kinds it has. A closed set, declared here (ADR-0003).
+   */
+  readonly milestoneKinds: readonly Kind[];
   /**
    * The stretch of time shown at first. The viewer can pan it by dragging and zoom it with
    * the wheel. Its duration must lie within `zoomBounds`.
@@ -29,8 +38,10 @@ export interface Timeline {
   destroy(): void;
 }
 
-export function createTimeline(options: TimelineOptions): Timeline {
-  const { dataSource, placementMilestones, visibleRange, zoomBounds } = options;
+export function createTimeline<const Kind extends string>(
+  options: TimelineOptions<Kind>,
+): Timeline {
+  const { dataSource, milestoneKinds, visibleRange, zoomBounds } = options;
   // The calendar model is the only Time Model so far.
   const timeModel = calendarTimeModel;
   const initialStartMs = timeModel.timeOfInstant(visibleRange.start);
@@ -65,7 +76,7 @@ export function createTimeline(options: TimelineOptions): Timeline {
   root.append(axis.element);
   axis.render(range);
 
-  const thread = createThreadBand(placementMilestones, timeModel);
+  const thread = createThreadBand(milestoneKinds, timeModel);
   root.append(thread.element);
 
   /** Moves the axis and the drawn Items to a new visible range. */
