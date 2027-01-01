@@ -40,18 +40,18 @@ async function getItems(baseUrl: string, params: Params) {
   };
 }
 
-/** The id of the sample Item with the given slug. */
-function sampleId(slug: string): string {
-  const item = sampleDataset.items.find((each) => each.data?.slug === slug);
-  if (item === undefined) throw new Error(`No sample Item with slug "${slug}"`);
-  return item.id;
+/** The id of the sample Item with the given slug, looked up over HTTP. */
+async function sampleId(baseUrl: string, slug: string): Promise<string> {
+  const response = await fetch(`${baseUrl}/items/by-slug/${encodeURIComponent(slug)}`);
+  if (response.status !== 200) throw new Error(`No sample Item with slug "${slug}"`);
+  return ((await response.json()) as Item).id;
 }
 
 /** The Main View and the MiG-21's Lineage of `variant-of` versions, fetched separately. */
 async function getMainViewAndMigLineage(baseUrl: string) {
   const mainView = await getItems(baseUrl, {});
   const lineage = await getItems(baseUrl, {
-    lineage: sampleId("mig-21"),
+    lineage: await sampleId(baseUrl, "mig-21"),
     lineageRelation: "variant-of",
   });
   return {
@@ -98,7 +98,8 @@ describe("dev server", () => {
     expect(response.headers.get("content-type")).toMatch(/^application\/json/);
     const { items } = (await response.json()) as { items: Item[] };
     expect(items.length).toBeGreaterThanOrEqual(12);
-    expect(items.find((item) => item.id === sampleId("mig-21"))).toMatchObject({
+    const migId = await sampleId(baseUrl, "mig-21");
+    expect(items.find((item) => item.id === migId)).toMatchObject({
       title: "MiG-21",
       milestones: { "first-flight": { date: "1955-02-14" } },
     });
@@ -402,8 +403,8 @@ describe("dev server Lineage queries", () => {
   });
 
   /** GETs a sample Lineage, named by its Root's slug, which is turned into the Root's id. */
-  const lineage = ({ lineage: rootSlug, ...params }: Params & { lineage: string }) =>
-    getItems(baseUrl, { lineage: sampleId(rootSlug), ...params });
+  const lineage = async ({ lineage: rootSlug, ...params }: Params & { lineage: string }) =>
+    getItems(baseUrl, { lineage: await sampleId(baseUrl, rootSlug), ...params });
 
   it("returns the Lineage's members within the window, and its Root whatever the window", async () => {
     // The Spitfire was started in 1934 and first flew in 1936, so it is outside this window. The
@@ -588,10 +589,19 @@ describe("dev server sample ids and slugs", () => {
     expect(await response.json()).toMatchObject({ error: expect.any(String) });
   });
 
+  it("answers a slug with a malformed escape with 400, and keeps serving", async () => {
+    const baseUrl = await start();
+
+    const response = await fetch(`${baseUrl}/items/by-slug/%E0`);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: expect.any(String) });
+    expect((await fetch(`${baseUrl}/health`)).status).toBe(200);
+  });
+
   it("serves the MiG-21's Lineage for its id, found by slug, but not for its slug", async () => {
     const baseUrl = await start();
-    const found = await fetch(`${baseUrl}/items/by-slug/mig-21`);
-    const migId = ((await found.json()) as Item).id;
+    const migId = await sampleId(baseUrl, "mig-21");
 
     const byId = await getItems(baseUrl, { lineage: migId, lineageRelation: "variant-of" });
     const bySlug = await getItems(baseUrl, { lineage: "mig-21", lineageRelation: "variant-of" });

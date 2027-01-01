@@ -8,6 +8,7 @@ import {
   type DatasetRelation,
   type SampleItemData,
   type SampleMilestoneKind,
+  itemWithSlug,
   sampleDataset,
 } from "./sample-dataset.ts";
 
@@ -225,8 +226,14 @@ function route(
   if (request.method === "GET" && pathname.startsWith(slugPrefix)) {
     // A dev page convenience: its URLs name Items by slug, and it turns a slug into the Item, and
     // so its id, here. Every Data Source request carries ids.
-    const slug = decodeURIComponent(pathname.slice(slugPrefix.length));
-    const item = dataset.items.find((each) => each.data?.slug === slug);
+    let slug: string;
+    try {
+      slug = decodeURIComponent(pathname.slice(slugPrefix.length));
+    } catch {
+      sendJson(response, 400, { error: "the slug is not a valid URL-encoded name" });
+      return;
+    }
+    const item = itemWithSlug(dataset.items, slug);
     if (item === undefined) sendJson(response, 404, { error: `no Item with slug "${slug}"` });
     else sendJson(response, 200, item);
     return;

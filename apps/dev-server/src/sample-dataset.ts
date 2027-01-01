@@ -387,48 +387,56 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
 export const sampleItems: readonly Item<SampleMilestoneKind, SampleItemData>[] =
   sampleItemsToInsert.map(insertItem);
 
+/** The Item with the given slug under `data`, or undefined if there is none. */
+export function itemWithSlug<Kind extends string>(
+  items: readonly Item<Kind, SampleItemData>[],
+  slug: string,
+): Item<Kind, SampleItemData> | undefined {
+  return items.find((each) => each.data?.slug === slug);
+}
+
 /**
  * A Relation as a dataset author writes it: like a DatasetRelation, but naming its Items by slug,
  * for readability.
  */
 interface RelationToInsert {
-  readonly from: string;
-  readonly to: string;
+  readonly fromSlug: string;
+  readonly toSlug: string;
   readonly kind: string;
 }
 
 /**
- * Inserts a Relation to insert as the Relation the dev server stores, which refers to Items by
- * their ids. An unknown slug stops the server at startup.
+ * Turns a Relation naming its Items by slug into the Relation the dev server stores, which refers
+ * to them by id. An unknown slug stops the server at startup.
  */
-function insertRelation(relation: RelationToInsert): DatasetRelation {
+function relationWithIds(relation: RelationToInsert): DatasetRelation {
   function idOf(slug: string): string {
-    const item = sampleItems.find((each) => each.data?.slug === slug);
+    const item = itemWithSlug(sampleItems, slug);
     if (item === undefined) throw new Error(`sample Relation names unknown slug "${slug}"`);
     return item.id;
   }
-  return { from: idOf(relation.from), to: idOf(relation.to), kind: relation.kind };
+  return { from: idOf(relation.fromSlug), to: idOf(relation.toSlug), kind: relation.kind };
 }
 
 const sampleRelationsToInsert: readonly RelationToInsert[] = [
-  { from: "spitfire-mk-ix", to: "spitfire", kind: "variant-of" },
-  { from: "spitfire-mk-xiv", to: "spitfire", kind: "variant-of" },
-  { from: "spitfire-f-24", to: "spitfire", kind: "variant-of" },
-  { from: "seafire", to: "spitfire", kind: "variant-of" },
-  { from: "seafire-f-xv", to: "seafire", kind: "variant-of" },
-  { from: "seafire-f-47", to: "seafire", kind: "variant-of" },
-  { from: "mig-21f-13", to: "mig-21", kind: "variant-of" },
-  { from: "mig-21pf", to: "mig-21", kind: "variant-of" },
-  { from: "mig-21mf", to: "mig-21", kind: "variant-of" },
-  { from: "mig-21bis", to: "mig-21", kind: "variant-of" },
-  { from: "f-4e", to: "f-4", kind: "variant-of" },
+  { fromSlug: "spitfire-mk-ix", toSlug: "spitfire", kind: "variant-of" },
+  { fromSlug: "spitfire-mk-xiv", toSlug: "spitfire", kind: "variant-of" },
+  { fromSlug: "spitfire-f-24", toSlug: "spitfire", kind: "variant-of" },
+  { fromSlug: "seafire", toSlug: "spitfire", kind: "variant-of" },
+  { fromSlug: "seafire-f-xv", toSlug: "seafire", kind: "variant-of" },
+  { fromSlug: "seafire-f-47", toSlug: "seafire", kind: "variant-of" },
+  { fromSlug: "mig-21f-13", toSlug: "mig-21", kind: "variant-of" },
+  { fromSlug: "mig-21pf", toSlug: "mig-21", kind: "variant-of" },
+  { fromSlug: "mig-21mf", toSlug: "mig-21", kind: "variant-of" },
+  { fromSlug: "mig-21bis", toSlug: "mig-21", kind: "variant-of" },
+  { fromSlug: "f-4e", toSlug: "f-4", kind: "variant-of" },
   // The Tu-104 airliner is a type of its own, derived from the Tu-16 bomber.
-  { from: "tu-104", to: "tu-16", kind: "derived-from" },
+  { fromSlug: "tu-104", toSlug: "tu-16", kind: "derived-from" },
 ];
 
 /** The sample Relations as stored, referring to Items by their ids. */
 export const sampleRelations: readonly DatasetRelation[] =
-  sampleRelationsToInsert.map(insertRelation);
+  sampleRelationsToInsert.map(relationWithIds);
 
 /**
  * The Items served, with Milestones of the declared kinds `Kind`, and the Relations between them.

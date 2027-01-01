@@ -47,7 +47,10 @@ const itemsStatusElement = requireElement("items-status");
 
 /** The id of the sample Item with the given slug, looked up on the dev server. */
 async function idOfSlug(slug: string): Promise<string> {
-  const item = (await getJson(`${baseUrl}/items/by-slug/${encodeURIComponent(slug)}`)) as Item;
+  const item = (await getJson(
+    `${baseUrl}/items/by-slug/${encodeURIComponent(slug)}`,
+  )) as Partial<Item>;
+  if (typeof item.id !== "string") throw new Error(`no id for slug "${slug}"`);
   return item.id;
 }
 
