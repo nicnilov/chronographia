@@ -46,7 +46,7 @@ getJson(`${baseUrl}/health`)
 const itemsStatusElement = requireElement("items-status");
 
 /** The id of the sample Item with the given slug, looked up on the dev server. */
-async function sampleId(slug: string): Promise<string> {
+async function idOfSlug(slug: string): Promise<string> {
   const item = (await getJson(
     `${baseUrl}/items/by-slug/${encodeURIComponent(slug)}`,
   )) as Partial<Item>;
@@ -99,7 +99,7 @@ function showTimeline(lineageRootId: string | undefined): void {
 if (lineageRootSlug === undefined) {
   showTimeline(undefined);
 } else {
-  sampleId(lineageRootSlug).then(showTimeline, () => {
+  idOfSlug(lineageRootSlug).then(showTimeline, () => {
     itemsStatusElement.textContent = `Could not look up the Lineage Root "${lineageRootSlug}".`;
   });
 }

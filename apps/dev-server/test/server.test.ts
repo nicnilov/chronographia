@@ -40,7 +40,7 @@ async function getItems(baseUrl: string, params: Params) {
 }
 
 /** The id of the sample Item with the given slug, looked up over HTTP. */
-async function sampleId(baseUrl: string, slug: string): Promise<string> {
+async function idOfSlug(baseUrl: string, slug: string): Promise<string> {
   const response = await fetch(`${baseUrl}/items/by-slug/${encodeURIComponent(slug)}`);
   if (response.status !== 200) throw new Error(`No sample Item with slug "${slug}"`);
   return ((await response.json()) as Item).id;
@@ -50,7 +50,7 @@ async function sampleId(baseUrl: string, slug: string): Promise<string> {
 async function getMainViewAndMigLineage(baseUrl: string) {
   const mainView = await getItems(baseUrl, {});
   const lineage = await getItems(baseUrl, {
-    lineage: await sampleId(baseUrl, "mig-21"),
+    lineage: await idOfSlug(baseUrl, "mig-21"),
     lineageRelation: "variant-of",
   });
   return {
@@ -97,7 +97,7 @@ describe("dev server", () => {
     expect(response.headers.get("content-type")).toMatch(/^application\/json/);
     const { items } = (await response.json()) as { items: Item[] };
     expect(items.length).toBeGreaterThanOrEqual(12);
-    const migId = await sampleId(baseUrl, "mig-21");
+    const migId = await idOfSlug(baseUrl, "mig-21");
     expect(items.find((item) => item.id === migId)).toMatchObject({
       title: "MiG-21",
       milestones: { "first-flight": { date: "1955-02-14" } },
@@ -403,7 +403,7 @@ describe("dev server Lineage queries", () => {
 
   /** GETs a sample Lineage, named by its Root's slug, which is turned into the Root's id. */
   const lineage = async ({ lineage: rootSlug, ...params }: Params & { lineage: string }) =>
-    getItems(baseUrl, { lineage: await sampleId(baseUrl, rootSlug), ...params });
+    getItems(baseUrl, { lineage: await idOfSlug(baseUrl, rootSlug), ...params });
 
   it("returns the Lineage's members within the window, and its Root whatever the window", async () => {
     // The Spitfire was started in 1934 and first flew in 1936, so it is outside this window. The
@@ -550,24 +550,24 @@ describe("dev server sample ids and slugs", () => {
   it("gives every sample Item a UUIDv7 for its id and a readable slug under data", async () => {
     const baseUrl = await start();
 
-    const { body } = await getItems(baseUrl, {});
-    const { items: lineageItems } = (
-      await getItems(baseUrl, {
-        lineage: await sampleId(baseUrl, "mig-21"),
-        lineageRelation: "variant-of",
-      })
-    ).body;
+    const roots = (await getItems(baseUrl, {})).body.items ?? [];
+    const served = [...roots];
+    for (const root of roots) {
+      const lineage = await getItems(baseUrl, {
+        lineage: root.id,
+        lineageRelation: ["variant-of", "derived-from"],
+      });
+      served.push(...(lineage.body.items ?? []));
+    }
 
-    const items = [...(body.items ?? []), ...(lineageItems ?? [])];
-    expect(items.length).toBeGreaterThan(0);
+    // A Root is served again in its own Lineage, so each Item is counted once, by its id.
+    const items = [...new Map(served.map((item) => [item.id, item])).values()];
+    expect(items.length).toBeGreaterThan(roots.length);
     for (const item of items) {
       expect(item.id).toMatch(uuidV7);
       expect(item.data?.slug).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
     }
-    // The MiG-21 is in both responses, so each id and each slug is counted once.
-    expect(new Set(items.map((item) => item.id)).size).toBe(
-      new Set(items.map((item) => item.data?.slug)).size,
-    );
+    expect(new Set(items.map((item) => item.data?.slug)).size).toBe(items.length);
   });
 
   it("looks a sample Item up by its slug", async () => {
@@ -603,7 +603,7 @@ describe("dev server sample ids and slugs", () => {
 
   it("serves the MiG-21's Lineage for its id, found by slug, but not for its slug", async () => {
     const baseUrl = await start();
-    const migId = await sampleId(baseUrl, "mig-21");
+    const migId = await idOfSlug(baseUrl, "mig-21");
 
     const byId = await getItems(baseUrl, { lineage: migId, lineageRelation: "variant-of" });
     const bySlug = await getItems(baseUrl, { lineage: "mig-21", lineageRelation: "variant-of" });
