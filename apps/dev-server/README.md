@@ -31,7 +31,7 @@ curl "http://localhost:3001/items?from=1940-01-01&to=1945-01-01&milestoneKind=de
 
 The response holds exactly the Lineage Roots whose Placement Milestone falls within the window, from `from` up to but excluding `to`. There is no margin. Because the end is excluded, windows that meet end to start never return the same Item twice. A window whose `to` equals its `from` is empty.
 
-`from` and `to` are read with `Date.parse`. A calendar date (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`), such as `1940-01-01`, is the start of that day UTC, which is where the Timeline's calendar Time Model places a Milestone with that date, so a window and the Items in it agree. `Date.parse` also reads other forms, such as a date-time with no offset, which it takes as local time; use plain dates, as the sample dataset does.
+`from` and `to` are read with `Date.parse`. A calendar date (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`), such as `1940-01-01`, is the start of that day UTC, which is where the Timeline's calendar Time Model places a Milestone with that date, so a window and the Items in it agree. `Date.parse` also reads other forms, such as a date-time with no offset, which it takes as local time; use plain dates, as the sample dataset does, or a UTC date-time such as `1940-01-01T00:00:00.000Z`, which is what the dev page's HTTP adapter sends (`Date.prototype.toISOString`).
 
 A request with only one of `from` and `to`, a date that can't be read, a `to` before `from`, or no `milestoneKind` gets `400` with `{ "error": "..." }`.
 
@@ -91,6 +91,16 @@ Each sample Item's `id` is a UUID (UUIDv7), opaque like a real backend's, which 
 ## The dataset is checked when it is written
 
 The sample dataset declares its Milestone kinds as `sampleMilestoneKinds` in `src/sample-dataset.ts`. Every sample Item to insert is typed against them, so `pnpm typecheck` checks the dataset. The server serves it unchecked (ADR-0003). To add a Milestone kind, declare it there and on the dev page's Timeline. `pnpm typecheck` fails until the two lists hold the same kinds.
+
+## Request log
+
+The server prints a line for each request it answers: its method, its URL with the query decoded, and the status, such as
+
+```
+GET /items?from=1917-09-27T06:09:18.336Z&to=1987-06-03T21:56:53.888Z&milestoneKind=development-start&milestoneKind=first-flight&milestoneKind=service-entry&milestoneKind=retired -> 200
+```
+
+The dev page's Timeline loads window by window as the viewer pans and zooms, so the log shows each window it asks for. `createDevServer` takes the logger as its `log` option and logs nothing without one.
 
 ## Latency
 

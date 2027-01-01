@@ -11,7 +11,8 @@ if (latencyMs === undefined) {
   process.exit(1);
 }
 
-createDevServer({ latencyMs }).listen(port, () => {
+// Each request is logged, so the windows the dev page asks for can be watched.
+createDevServer({ latencyMs, log: (line) => console.log(line) }).listen(port, () => {
   console.log(
     `chronographia dev server listening on http://localhost:${port} (latency ${latencyMs} ms)`,
   );

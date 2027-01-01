@@ -1,6 +1,6 @@
 import { createAxis } from "./axis.ts";
 import { createCardPopup, type CardRenderer } from "./card.ts";
-import type { DataSource, TimeRange } from "./data-source.ts";
+import type { DataSource, ThreadRequest, TimeRange } from "./data-source.ts";
 import {
   clickWithoutDragging,
   panByDragging,
@@ -10,6 +10,7 @@ import {
 import { createThreadBand } from "./placement.ts";
 import { calendarTimeModel, type TimeBoundsMs, type TimeModel } from "./time-model.ts";
 import { keepWithin, type VisibleRange, type ZoomBounds } from "./visible-range.ts";
+import { createWindowTracker } from "./windows.ts";
 
 /**
  * How a Timeline is set up. `Kind` is the union of the Milestone kinds it declares, inferred from
@@ -163,10 +164,14 @@ export function createTimeline<const Kind extends string, Data = unknown>(
     typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(layOut);
   resizeObserver?.observe(root);
 
-  /** Moves the axis, the drawn Items and an open Card to a new visible range. */
+  /**
+   * Moves the axis, the drawn Items and an open Card to a new visible range, and asks for the
+   * windows it brings into view.
+   */
   function moveTo(newRange: VisibleRange): void {
     range = newRange;
     layOut();
+    loadVisibleWindows();
   }
 
   // A press on the vertical scrollbar, which lies past the room inside the Timeline, is left to
@@ -208,21 +213,40 @@ export function createTimeline<const Kind extends string, Data = unknown>(
     else card.close();
   });
 
+  // Destroying the Timeline aborts every request still pending.
   const controller = new AbortController();
   const { signal } = controller;
-  void dataSource.loadThread({ thread: { kind: "main-view" }, window: visibleRange, signal }).then(
-    (response) => {
-      if (signal.aborted) return;
-      thread.drawItems(response.items, range);
-      // An open Card follows its Item to the newly drawn Items, or closes if it is gone.
-      card.reanchor(thread.placedItemWithId, range);
-    },
-    (error: unknown) => {
-      // Once the Timeline has given up on a request, how it ends no longer matters. Other
-      // failures stay unhandled, so they show in the console, until loading errors are designed.
-      if (!signal.aborted) throw error;
-    },
-  );
+  const windowTracker = createWindowTracker(timeBounds);
+
+  /**
+   * Asks the Data Source for the windows of the visible range not yet asked for, and draws each
+   * one's Items, beside those already drawn, when its response arrives. The Timeline stays
+   * interactive meanwhile.
+   */
+  function loadVisibleWindows(): void {
+    for (const { startMs, endMs } of windowTracker.windowsToLoad(range)) {
+      const request: ThreadRequest = {
+        thread: { kind: "main-view" },
+        window: { start: new Date(startMs), end: new Date(endMs) },
+        signal,
+      };
+      void dataSource.loadThread(request).then(
+        (response) => {
+          if (signal.aborted) return;
+          thread.addItems(response.items, range);
+          // An open Card follows its Item, in case the new Items stacked it anew.
+          card.reanchor(thread.placedItemWithId, range);
+        },
+        (error: unknown) => {
+          // Once the Timeline has given up on a request, how it ends no longer matters. Other
+          // failures stay unhandled, so they show in the console, until loading errors are
+          // designed. The window is not asked for again.
+          if (!signal.aborted) throw error;
+        },
+      );
+    }
+  }
+  loadVisibleWindows();
 
   return {
     destroy() {

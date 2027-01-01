@@ -152,15 +152,15 @@ afterEach(() => {
 });
 
 describe("Timeline Items", () => {
-  it("asks the Data Source once for the Main View within the visible range", () => {
+  it("asks the Data Source once for the Main View in a window covering the visible range", () => {
     const fake = scriptedDataSource();
     mount(fake.dataSource);
 
     expect(fake.requests).toHaveLength(1);
     const { request } = fake.lastRequest();
     expect(request.thread).toEqual({ kind: "main-view" });
-    expect(request.window.start.toISOString()).toBe("1930-01-01T00:00:00.000Z");
-    expect(request.window.end.toISOString()).toBe("1950-01-01T00:00:00.000Z");
+    expect(request.window.start.getTime()).toBeLessThanOrEqual(visibleRange.start.getTime());
+    expect(request.window.end.getTime()).toBeGreaterThanOrEqual(visibleRange.end.getTime());
     expect(request.signal.aborted).toBe(false);
   });
 
@@ -859,6 +859,252 @@ describe("Destroying a Timeline", () => {
   });
 });
 
+describe("Loading windows as the viewer pans and zooms", () => {
+  // As for panning, the Timeline is laid out at 730.5 px, so one pixel is 10 days at first, and
+  // dragging across the whole width pans by the whole 7305-day range.
+  const widthPx = 730.5;
+
+  function layOut() {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, widthPx, 400),
+    );
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function thread(): HTMLElement {
+    const element = container.querySelector<HTMLElement>(".chronographia-thread");
+    if (!element) throw new Error("No Thread rendered");
+    return element;
+  }
+
+  /** Drags across the Thread from one horizontal position to others, then lets go. */
+  function drag(...clientXs: number[]) {
+    const [from, ...to] = clientXs;
+    if (from === undefined) throw new Error("drag needs a starting position");
+    thread().dispatchEvent(pointer("pointerdown", from));
+    for (const x of to) thread().dispatchEvent(pointer("pointermove", x));
+    thread().dispatchEvent(pointer("pointerup", to.at(-1) ?? from));
+  }
+
+  /** Drags left across the whole width `times` times, panning later by 7305 days each time. */
+  function panLaterByWholeRanges(times: number) {
+    for (let i = 0; i < times; i++) drag(widthPx, widthPx / 2, 0);
+  }
+
+  /** Turns the wheel over the Thread; a positive deltaY zooms out. */
+  function wheel(clientX: number, deltaY: number) {
+    thread().dispatchEvent(wheelEvent(clientX, { deltaY }));
+  }
+
+  /** Whether the windows requested so far, together, cover the stretch from `start` to `end`. */
+  function requestedWindowsCover(
+    fake: ReturnType<typeof scriptedDataSource>,
+    start: Date,
+    end: Date,
+  ): boolean {
+    const windows = fake.requests
+      .map(({ request }) => request.window)
+      .sort((a, b) => a.start.getTime() - b.start.getTime());
+    let coveredUpToMs = start.getTime();
+    for (const { start: windowStart, end: windowEnd } of windows) {
+      if (windowStart.getTime() > coveredUpToMs) break;
+      coveredUpToMs = Math.max(coveredUpToMs, windowEnd.getTime());
+    }
+    return coveredUpToMs >= end.getTime();
+  }
+
+  function axisLabels(): (string | null)[] {
+    return [...container.querySelectorAll(".chronographia-axis-tick")].map(
+      (tick) => tick.textContent,
+    );
+  }
+
+  function renderedIds(): (string | undefined)[] {
+    return renderedItems().map((element) => element.dataset.itemId);
+  }
+
+  /** First flown 2000-01-01: 3652 days into 1990-01-01 to 2010-01-01. */
+  const millennial = item({
+    id: "millennial",
+    milestones: { "first-flight": { date: "2000-01-01" } },
+  });
+
+  it("asks for a window covering the stretch a pan brings into view", async () => {
+    layOut();
+    const fake = scriptedDataSource();
+    mount(fake.dataSource);
+    fake.lastRequest().respond({ items: [] });
+    await settle();
+
+    // Three whole ranges later: 1990-01-01 to 2010-01-01 (7305 days is 20 calendar years).
+    panLaterByWholeRanges(3);
+
+    expect(fake.requests.length).toBeGreaterThan(1);
+    expect(
+      requestedWindowsCover(
+        fake,
+        new Date("1990-01-01T00:00:00Z"),
+        new Date("2010-01-01T00:00:00Z"),
+      ),
+    ).toBe(true);
+    for (const { request } of fake.requests) {
+      expect(request.thread).toEqual({ kind: "main-view" });
+    }
+  });
+
+  it("renders the Items of a window when its response arrives, beside those already drawn", async () => {
+    layOut();
+    const fake = scriptedDataSource();
+    mount(fake.dataSource);
+    fake.lastRequest().respond({ items: [spitfire] });
+    await settle();
+
+    panLaterByWholeRanges(3);
+    expect(renderedIds()).toEqual(["spitfire"]);
+    for (const pending of fake.requests.slice(1)) {
+      const { start, end } = pending.request.window;
+      const inWindow = start <= new Date("2000-01-01") && new Date("2000-01-01") < end;
+      pending.respond({ items: inWindow ? [millennial] : [] });
+    }
+    await settle();
+
+    expect(renderedIds()).toEqual(["spitfire", "millennial"]);
+    expect(
+      leftPercent(renderedItems().find((element) => element.dataset.itemId === "millennial")),
+    ).toBeCloseTo((3652 / 7305) * 100, 6);
+  });
+
+  it("draws an Item once when several windows return it", async () => {
+    layOut();
+    const fake = scriptedDataSource();
+    mount(fake.dataSource);
+    fake.lastRequest().respond({ items: [spitfire] });
+    await settle();
+
+    panLaterByWholeRanges(3);
+    // A Lineage Thread's Root comes with every window, wherever it is placed.
+    for (const pending of fake.requests.slice(1)) pending.respond({ items: [spitfire] });
+    await settle();
+
+    expect(renderedIds()).toEqual(["spitfire"]);
+  });
+
+  it("asks for no stretch it has already asked for when the viewer pans back", async () => {
+    layOut();
+    const fake = scriptedDataSource();
+    mount(fake.dataSource);
+    panLaterByWholeRanges(1);
+    const requestsAfterPanning = fake.requests.length;
+
+    // Back to where it began, and forward again.
+    drag(0, widthPx / 2, widthPx);
+    drag(widthPx, widthPx / 2, 0);
+
+    expect(fake.requests).toHaveLength(requestsAfterPanning);
+  });
+
+  it("asks for the stretches a zoom out brings into view, and for nothing when zooming in", async () => {
+    layOut();
+    const fake = scriptedDataSource();
+    mount(fake.dataSource);
+
+    wheel(365.25, -300);
+    expect(fake.requests).toHaveLength(1);
+
+    // 1000 px of wheel zooms out by 1.25^10, about 9.3 times, around the middle: to more than
+    // 90 years either side of 1940.
+    wheel(365.25, 1300);
+
+    expect(fake.requests.length).toBeGreaterThan(1);
+    expect(
+      requestedWindowsCover(
+        fake,
+        new Date("1850-01-01T00:00:00Z"),
+        new Date("2030-01-01T00:00:00Z"),
+      ),
+    ).toBe(true);
+  });
+
+  it("stays interactive while a request is pending", async () => {
+    layOut();
+    const fake = scriptedDataSource();
+    mount(fake.dataSource);
+    fake.lastRequest().respond({ items: [spitfire] });
+    await settle();
+    panLaterByWholeRanges(1);
+    expect(fake.lastRequest()).not.toBe(fake.requests[0]);
+
+    // With that request still pending, the viewer pans back and zooms in on the Spitfire.
+    drag(0, widthPx / 2, widthPx);
+    expect(axisLabels()[0]).toBe("1930");
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo(spitfireLeft, 6);
+    wheel(225.5, -100);
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo(spitfireLeft, 6);
+    expect(axisLabels()[0]).not.toBe("1930");
+
+    // A click on the Spitfire opens its Card.
+    const spitfireElement = renderedItems()[0];
+    if (!spitfireElement) throw new Error("The Spitfire is not rendered");
+    spitfireElement.dispatchEvent(pointer("pointerdown", 225.5));
+    spitfireElement.dispatchEvent(pointer("pointerup", 225.5));
+    spitfireElement.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 225.5 }));
+    expect(container.querySelector(".chronographia-card")?.textContent).toContain(
+      "Title of spitfire",
+    );
+  });
+
+  it("aborts every pending request when destroyed", () => {
+    layOut();
+    const fake = scriptedDataSource();
+    const mounted = mount(fake.dataSource);
+    panLaterByWholeRanges(3);
+
+    mounted.destroy();
+
+    expect(fake.requests.length).toBeGreaterThan(1);
+    for (const { request } of fake.requests) expect(request.signal.aborted).toBe(true);
+  });
+
+  it("asks only for windows within the time bounds", async () => {
+    layOut();
+    const fake = scriptedDataSource();
+    const timeBounds = {
+      start: new Date("1925-06-01T00:00:00Z"),
+      end: new Date("1975-06-01T00:00:00Z"),
+    };
+    mount(fake.dataSource, { timeBounds });
+
+    panLaterByWholeRanges(3);
+    wheel(365.25, 1000);
+
+    for (const { request } of fake.requests) {
+      expect(request.window.start.getTime()).toBeGreaterThanOrEqual(timeBounds.start.getTime());
+      expect(request.window.end.getTime()).toBeLessThanOrEqual(timeBounds.end.getTime());
+    }
+    expect(requestedWindowsCover(fake, timeBounds.start, timeBounds.end)).toBe(true);
+  });
+
+  it("asks for valid windows at the edges of the supported time range", () => {
+    layOut();
+    const fake = scriptedDataSource();
+    const earliest = new Date("-271820-01-01T00:00:00Z");
+    const latest = new Date("+275760-01-01T00:00:00Z");
+    mount(fake.dataSource, {
+      visibleRange: { start: earliest, end: new Date(earliest.getTime() + 30 * day) },
+    });
+    wheel(0, 100_000);
+    drag(0, widthPx / 2, widthPx, widthPx * 2, -widthPx * 1000);
+
+    for (const { request } of fake.requests) {
+      expect(request.window.start.getTime()).toBeGreaterThanOrEqual(earliest.getTime());
+      expect(request.window.end.getTime()).toBeLessThanOrEqual(latest.getTime());
+    }
+  });
+});
+
 describe("Panning by dragging", () => {
   // happy-dom does no layout, so the test lays the Timeline out at a fixed width, as a browser
   // would. At 730.5 px across the default 7305-day range, one pixel is 10 days.
@@ -944,16 +1190,6 @@ describe("Panning by dragging", () => {
     const [element] = renderedItems();
     expect(leftPercent(element)).toBeCloseTo(((2255 + 730) / 7305) * 100, 6);
     expect(tickLabels().slice(0, 2)).toEqual(["1929", "1930"]);
-  });
-
-  it("pans using the Items already loaded, without asking the Data Source again", async () => {
-    const fake = await mountWithSpitfire();
-
-    drag(400, 300, 200);
-    await settle();
-
-    expect(fake.requests).toHaveLength(1);
-    expect(renderedItems().map((element) => element.dataset.itemId)).toEqual(["spitfire"]);
   });
 
   it("stops panning when the viewer lets go", async () => {
@@ -1168,16 +1404,6 @@ describe("Zooming with the wheel", () => {
     const spitfireAfterDrag = (262 / widthPx) * 100;
     expect(leftOf("spitfire")).toBeCloseTo(spitfireAfterDrag, 6);
     expect(leftOf("hurricane")).toBeCloseTo(spitfireAfterDrag + (1397 / 5844) * 100, 6);
-  });
-
-  it("zooms the Items already loaded, as nothing loads Gaps yet", async () => {
-    const fake = await mountWithItems();
-
-    wheel(225.5, -100);
-    wheel(225.5, 300);
-    await settle();
-
-    expect(fake.requests).toHaveLength(1);
   });
 });
 
@@ -1942,6 +2168,29 @@ describe("Stacking Items", () => {
     drag(400, 300, 100, 500, 650);
 
     expect(tops()).toEqual({ hurricane: "0px", spitfire: "60px", meteor: "0px" });
+  });
+
+  it("keeps the drawn Items in their Tiers when a window's Items arrive while panning", async () => {
+    const fake = await mountWithItems(spitfire, hurricane);
+    // Dragging right across the whole width brings earlier time into view, which is asked for.
+    drag(0, 300, widthPx);
+    const pending = fake.lastRequest();
+    expect(pending).not.toBe(fake.requests[0]);
+
+    // First flown 1935-08-01, 97 days before the Hurricane: stacked from scratch, it would take
+    // the first Tier and push the Hurricane and the Spitfire down.
+    const gladiator = item({
+      id: "gladiator",
+      milestones: { "first-flight": { date: "1935-08-01" } },
+    });
+    pending.respond({ items: [gladiator] });
+    await settle();
+
+    expect(tops()).toEqual({ hurricane: "0px", spitfire: "60px", gladiator: "120px" });
+
+    // A zoom stacks every Item anew, in time order.
+    wheel(0, -1);
+    expect(tops()).toEqual({ gladiator: "0px", hurricane: "60px", spitfire: "120px" });
   });
 
   it("stacks Items anew when a zoom brings them apart", async () => {

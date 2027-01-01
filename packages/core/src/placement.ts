@@ -1,5 +1,6 @@
 import type { Item } from "./item.ts";
-import { firstFreeTier, type Stacking } from "./stacking.ts";
+import type { IntervalMs } from "./interval.ts";
+import { firstFreeTier, type Stacking, type TieredExtent } from "./stacking.ts";
 import { calendarTimeModel, type TimeModel } from "./time-model.ts";
 import { percentAt, type VisibleRange } from "./visible-range.ts";
 
@@ -86,35 +87,48 @@ function placeItem<Kind extends string, Data>(
   return { item, element, placementMs };
 }
 
+/** A drawn Item's box as stacked: its Tier, the time it covers, and how tall it is. */
+interface StackedBox {
+  readonly tier: number;
+  readonly extent: IntervalMs;
+  readonly heightPx: number;
+}
+
 /**
  * Stacks drawn Items, whose elements are in the document, so that no two boxes overlap: each
- * Item's box covers a stretch of time at the current zoom, `stacking` gives it a Tier, and each
- * Tier sits below the one above, as tall as its tallest box. Returns how tall the Tiers are
- * together, in pixels.
+ * Item's box covers a stretch of time at the current zoom, and `stacking` gives it a Tier,
+ * leaving the `alreadyTiered` boxes in theirs. Returns each of `placedItems` with its box as
+ * stacked.
  */
 function stackItems(
   placedItems: readonly PlacedItem[],
   msPerPx: number,
   stacking: Stacking,
-): number {
-  const measured = placedItems.map((placed) => ({
-    placed,
-    box: placed.element.getBoundingClientRect(),
-  }));
+  alreadyTiered: readonly TieredExtent[],
+): [PlacedItem, StackedBox][] {
+  const measured = placedItems.map((placed) => {
+    const box = placed.element.getBoundingClientRect();
+    const extent = { startMs: placed.placementMs, endMs: placed.placementMs + box.width * msPerPx };
+    return { placed, extent, heightPx: box.height };
+  });
   const tiers = stacking(
-    measured.map(({ placed, box }) => ({
-      startMs: placed.placementMs,
-      endMs: placed.placementMs + box.width * msPerPx,
-    })),
+    measured.map(({ extent }) => extent),
+    alreadyTiered,
   );
-  const stacked = measured.map((measuredItem, index) => ({
-    ...measuredItem,
-    tier: tiers[index] ?? 0,
-  }));
+  return measured.map(({ placed, extent, heightPx }, index) => [
+    placed,
+    { tier: tiers[index] ?? 0, extent, heightPx },
+  ]);
+}
 
+/**
+ * Sets each stacked Item's top, with each Tier below the one above, as tall as its tallest box,
+ * and makes `band` as tall as the Tiers together.
+ */
+function placeTiers(band: HTMLElement, stackedBoxes: ReadonlyMap<PlacedItem, StackedBox>): void {
   const tierHeightsPx: number[] = [];
-  for (const { box, tier } of stacked)
-    tierHeightsPx[tier] = Math.max(tierHeightsPx[tier] ?? 0, box.height);
+  for (const { tier, heightPx } of stackedBoxes.values())
+    tierHeightsPx[tier] = Math.max(tierHeightsPx[tier] ?? 0, heightPx);
   const tierTopsPx: number[] = [];
   let topPx = 0;
   for (let tier = 0; tier < tierHeightsPx.length; tier++) {
@@ -122,8 +136,9 @@ function stackItems(
     // A Tier no Item was given is left with no height.
     topPx += tierHeightsPx[tier] ?? 0;
   }
-  for (const { placed, tier } of stacked) placed.element.style.top = `${tierTopsPx[tier] ?? 0}px`;
-  return topPx;
+  for (const [placed, { tier }] of stackedBoxes)
+    placed.element.style.top = `${tierTopsPx[tier] ?? 0}px`;
+  band.style.height = `${topPx}px`;
 }
 
 /**
@@ -134,8 +149,12 @@ function stackItems(
  */
 export interface ThreadBand<Kind extends string = string, Data = unknown> {
   readonly element: HTMLElement;
-  /** Replaces the drawn Items with these, placed across the visible range. */
-  drawItems(items: readonly Item<Kind, Data>[], range: VisibleRange): void;
+  /**
+   * Draws these Items beside those already drawn, placed across the visible range. An Item
+   * already drawn, by id, is left as it is. At the scale the drawn Items were stacked at, the new
+   * Items are stacked around them, so no drawn Item moves to another Tier.
+   */
+  addItems(items: readonly Item<Kind, Data>[], range: VisibleRange): void;
   /**
    * Moves the drawn Items to where they sit across the visible range. They are stacked anew
    * only when the scale has changed, by a zoom or a resize, so panning never moves an Item
@@ -158,37 +177,64 @@ export function createThreadBand<Kind extends string, Data>(
   element.style.position = "relative";
 
   let placedItems: PlacedItem<Kind, Data>[] = [];
+  /** Each drawn Item's box as stacked, at the scale in `stackedAt`. */
+  let stackedBoxes = new Map<PlacedItem, StackedBox>();
   /** The scale the drawn Items were last stacked at, if they have been since being drawn. */
   let stackedAt: { readonly durationMs: number; readonly widthPx: number } | undefined;
 
-  function position(range: VisibleRange): boolean {
+  /** The time one pixel covers at the visible range's duration, for a band `widthPx` wide. */
+  function msPerPx(range: VisibleRange, widthPx: number): number {
+    // With no width yet, nothing is laid out, so every box is taken to cover no time.
+    return widthPx > 0 ? range.durationMs / widthPx : 0;
+  }
+
+  /**
+   * The band's width now, and whether the drawn Items were last stacked at the scale it gives
+   * with the visible range's duration.
+   */
+  function measureScale(range: VisibleRange): { widthPx: number; stackedAtScale: boolean } {
     const widthPx = element.getBoundingClientRect().width;
-    const restack = stackedAt?.durationMs !== range.durationMs || stackedAt.widthPx !== widthPx;
-    if (restack) {
-      // With no width yet, nothing is laid out, so every box is taken to cover no time.
-      const heightPx = stackItems(
-        placedItems,
-        widthPx > 0 ? range.durationMs / widthPx : 0,
-        stacking,
-      );
-      element.style.height = `${heightPx}px`;
+    const stackedAtScale =
+      stackedAt?.durationMs === range.durationMs && stackedAt.widthPx === widthPx;
+    return { widthPx, stackedAtScale };
+  }
+
+  function position(range: VisibleRange): boolean {
+    const { widthPx, stackedAtScale } = measureScale(range);
+    if (!stackedAtScale) {
+      stackedBoxes = new Map(stackItems(placedItems, msPerPx(range, widthPx), stacking, []));
+      placeTiers(element, stackedBoxes);
       stackedAt = { durationMs: range.durationMs, widthPx };
     }
     for (const placed of placedItems)
       placed.element.style.left = percentAt(range, placed.placementMs);
-    return restack;
+    return !stackedAtScale;
   }
 
   return {
     element,
-    drawItems(items, range) {
-      placedItems = items.flatMap((item) => placeItem(item, milestoneKinds, timeModel) ?? []);
-      // Stacked from scratch, which is fine while the Items are loaded once. When windows load
-      // while panning (#20), an Item arriving at the left edge could push later Items to other
-      // Tiers, so this will need to keep the Tiers already given.
+    addItems(items, range) {
+      const drawnIds = new Set(placedItems.map((placed) => placed.item.id));
+      const newItems: PlacedItem<Kind, Data>[] = [];
+      for (const item of items) {
+        if (drawnIds.has(item.id)) continue;
+        drawnIds.add(item.id);
+        const placed = placeItem(item, milestoneKinds, timeModel);
+        if (placed) newItems.push(placed);
+      }
+      if (newItems.length === 0) return;
+      placedItems = [...placedItems, ...newItems];
       // In the document first, so their boxes can be measured for stacking.
-      element.replaceChildren(...placedItems.map((placed) => placed.element));
-      stackedAt = undefined;
+      element.append(...newItems.map((placed) => placed.element));
+      const { widthPx, stackedAtScale } = measureScale(range);
+      if (stackedAtScale) {
+        // Stacked around the drawn Items, which keep their Tiers, so none jumps while panning.
+        const newlyStacked = stackItems(newItems, msPerPx(range, widthPx), stacking, [
+          ...stackedBoxes.values(),
+        ]);
+        for (const [placed, box] of newlyStacked) stackedBoxes.set(placed, box);
+        placeTiers(element, stackedBoxes);
+      }
       position(range);
     },
     position,

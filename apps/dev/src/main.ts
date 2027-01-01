@@ -56,23 +56,34 @@ async function idOfSlug(slug: string): Promise<string> {
 
 /** Mounts the Timeline, showing the Lineage whose Root has id `lineageRootId`, if given. */
 function showTimeline(lineageRootId: string | undefined): void {
-  // Reports on the page how each load went, around the dev server's Data Source.
+  // Reports on the page how many windows and Items have loaded so far, and the last failure,
+  // around the dev server's Data Source. The Timeline loads window by window as the viewer pans
+  // and zooms, several at once; the dev server's console logs each request.
   const devServerDataSource = createDevServerDataSource({
     baseUrl,
+    milestoneKinds,
     latency,
     lineage: lineageRootId === undefined ? undefined : { rootId: lineageRootId, relationKinds },
   });
+  let loadedWindows = 0;
+  let loadedItems = 0;
+  let lastFailure = "";
+  function showLoadStatus(): void {
+    const loaded = `Loaded ${loadedItems} Items in ${loadedWindows} windows.`;
+    itemsStatusElement.textContent = lastFailure === "" ? loaded : `${loaded} ${lastFailure}`;
+  }
   const dataSource: DataSource<SampleMilestoneKind, SampleItemData> = {
     async loadThread(request) {
-      const startedAt = performance.now();
       try {
         const threadWindow = await devServerDataSource.loadThread(request);
-        const elapsedMs = Math.round(performance.now() - startedAt);
-        const count = threadWindow.items.length;
-        itemsStatusElement.textContent = `Loaded ${count} Items in ${elapsedMs} ms.`;
+        loadedWindows++;
+        loadedItems += threadWindow.items.length;
+        showLoadStatus();
         return threadWindow;
       } catch (error) {
-        itemsStatusElement.textContent = `Could not load Items: dev server ${unreachable}`;
+        const { start, end } = request.window;
+        lastFailure = `Could not load ${start.toISOString()} to ${end.toISOString()}: dev server ${unreachable}`;
+        showLoadStatus();
         throw error;
       }
     },
