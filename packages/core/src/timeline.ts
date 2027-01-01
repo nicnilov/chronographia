@@ -77,6 +77,14 @@ export function createTimeline<const Kind extends string>(
   const thread = createThreadBand(milestoneKinds, timeModel);
   root.append(thread.element);
 
+  // Items are placed in percent, so they follow a resize by themselves, but how many ticks fit
+  // depends on the width. This also draws the ticks for a Timeline mounted before it had one.
+  const resizeObserver =
+    typeof ResizeObserver === "undefined"
+      ? undefined
+      : new ResizeObserver(() => axis.render(range));
+  resizeObserver?.observe(root);
+
   /** Moves the axis and the drawn Items to a new visible range. */
   function moveTo(newRange: VisibleRange): void {
     range = newRange;
@@ -107,6 +115,7 @@ export function createTimeline<const Kind extends string>(
   return {
     destroy() {
       controller.abort();
+      resizeObserver?.disconnect();
       root.remove();
     },
   };

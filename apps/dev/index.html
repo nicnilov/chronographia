@@ -17,16 +17,27 @@
         cursor: grabbing;
       }
       .chronographia-axis {
-        height: 1.5rem;
+        height: 2.6rem;
         border-bottom: 1px solid #888;
         font-size: 0.7rem;
         color: #555;
       }
       .chronographia-axis-tick {
-        bottom: 0;
-        height: 100%;
         padding-left: 2px;
+        white-space: nowrap;
+      }
+      /* Minor ticks mark every step along the bottom; major ticks name the larger unit above. */
+      .chronographia-axis-tick-minor {
+        bottom: 0;
+        height: 1.2rem;
         border-left: 1px solid #bbb;
+      }
+      .chronographia-axis-tick-major {
+        top: 0;
+        height: 1.4rem;
+        border-left: 1px solid #555;
+        color: #222;
+        font-weight: 600;
       }
       .chronographia-thread {
         height: 26rem;
@@ -64,7 +75,10 @@
     </p>
     <p>
       Drag the Timeline sideways to pan it. Turn the mouse wheel, or scroll or pinch on a
-      trackpad, to zoom around the pointer, between two years and two centuries across.
+      trackpad, to zoom around the pointer, between ten milliseconds and the whole of what
+      JavaScript dates can hold (about 548,000 years) across. The axis switches between
+      millennia, centuries, decades, years, months, days, hours, minutes, seconds and
+      milliseconds as you zoom.
     </p>
     <p id="items-status">Loading Items...</p>
     <div id="timeline"></div>
