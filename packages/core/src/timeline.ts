@@ -85,10 +85,9 @@ export function createTimeline(options: TimelineOptions): Timeline {
   });
   zoomByWheel(root, zoomBounds, { visibleRange: () => range, zoomTo: moveTo });
   // Clicking an Item opens its Card, replacing any open one; clicking elsewhere on the
-  // Timeline closes it. The Card handles clicks within itself.
+  // Timeline closes it. The Card handles the clicks that belong to it.
   clickWithoutDragging(root, (pressedNode, event) => {
-    if (card.contains(pressedNode)) return;
-    if (event.target instanceof Node && card.contains(event.target)) return;
+    if (card.ownsClick(pressedNode, event)) return;
     const placed = thread.placedItemAt(pressedNode);
     if (placed) card.open(placed, range);
     else card.close();
@@ -100,6 +99,8 @@ export function createTimeline(options: TimelineOptions): Timeline {
     (response) => {
       if (signal.aborted) return;
       thread.drawItems(response.items, range);
+      // An open Card follows its Item to the newly drawn Items, or closes if it is gone.
+      card.reanchor(thread.placedItemWithId, range);
     },
     (error: unknown) => {
       // Once the Timeline has given up on a request, how it ends no longer matters. Other

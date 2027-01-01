@@ -91,6 +91,8 @@ export interface ThreadBand {
   position(range: VisibleRange): void;
   /** The drawn Item that `node` is part of, if any. */
   placedItemAt(node: Node): PlacedItem | undefined;
+  /** The drawn Item with this id, if any. */
+  placedItemWithId(id: string): PlacedItem | undefined;
 }
 
 export function createThreadBand(
@@ -118,6 +120,9 @@ export function createThreadBand(
     position,
     placedItemAt(node) {
       return placedItems.find((placed) => placed.element.contains(node));
+    },
+    placedItemWithId(id) {
+      return placedItems.find((placed) => placed.item.id === id);
     },
   };
 }

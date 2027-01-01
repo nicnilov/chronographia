@@ -17,3 +17,8 @@ export interface ZoomBounds {
 export function percentAt(range: VisibleRange, timeMs: number): string {
   return `${((timeMs - range.startMs) / range.durationMs) * 100}%`;
 }
+
+/** How far a point in time sits before the end of the visible range, in percent. */
+export function percentBeforeEnd(range: VisibleRange, timeMs: number): string {
+  return `${((range.startMs + range.durationMs - timeMs) / range.durationMs) * 100}%`;
+}
