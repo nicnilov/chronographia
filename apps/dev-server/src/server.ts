@@ -6,11 +6,13 @@ import {
   type Dataset,
   type ItemToInsert,
   type DatasetRelation,
+  type SampleItemData,
   type SampleMilestoneKind,
+  itemWithSlug,
   sampleDataset,
 } from "./sample-dataset.ts";
 
-export type { Dataset, ItemToInsert, DatasetRelation, SampleMilestoneKind };
+export type { Dataset, ItemToInsert, DatasetRelation, SampleItemData, SampleMilestoneKind };
 
 export interface DevServerOptions {
   /**
@@ -103,7 +105,7 @@ function itemsWithin(items: readonly Item[], { window, milestoneKinds }: WindowQ
 
 /** A request for one Lineage. */
 interface LineageQuery {
-  /** The id of the Lineage Root. */
+  /** The id of the Lineage Root, never its slug. */
   readonly rootId: string;
   /** The Relation kinds the Timeline treats as Lineage Relations. */
   readonly lineageRelationKinds: readonly string[];
@@ -217,6 +219,23 @@ function route(
 ): void {
   if (request.method === "GET" && pathname === "/health") {
     sendJson(response, 200, { status: "ok" });
+    return;
+  }
+
+  const slugPrefix = "/items/by-slug/";
+  if (request.method === "GET" && pathname.startsWith(slugPrefix)) {
+    // A dev page convenience: its URLs name Items by slug, and it turns a slug into the Item, and
+    // so its id, here. Every Data Source request carries ids.
+    let slug: string;
+    try {
+      slug = decodeURIComponent(pathname.slice(slugPrefix.length));
+    } catch {
+      sendJson(response, 400, { error: "the slug is not a valid URL-encoded name" });
+      return;
+    }
+    const item = itemWithSlug(dataset.items, slug);
+    if (item === undefined) sendJson(response, 404, { error: `no Item with slug "${slug}"` });
+    else sendJson(response, 200, item);
     return;
   }
 

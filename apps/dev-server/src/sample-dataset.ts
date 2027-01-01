@@ -3,6 +3,10 @@ import type { HistoricalDate, Item } from "@chronographia/core";
 // A small sample aviation dataset of real aircraft. Dates are plain calendar dates for now;
 // where only the year or month is known, the first day of it stands in until Historical
 // Dates gain a precision. Later tickets add Tags and Item Details, and serve Relations.
+//
+// Each Item's id is an opaque UUID (UUIDv7), as a real backend's might be. Each also carries a
+// readable slug, such as "mig-21", as the dev page's own key under `data` (ADR-0005), so the dev
+// page's URLs can name Items by slug. The library knows nothing of slugs.
 
 /**
  * The Milestone kinds the sample dataset uses. Every sample Item is typed against them, so
@@ -19,12 +23,29 @@ export const sampleMilestoneKinds = [
 export type SampleMilestoneKind = (typeof sampleMilestoneKinds)[number];
 
 /**
- * An Item as a dataset author writes it, with Milestones of the declared kinds `Kind`. `root` may
- * be left out on a Lineage Root: `insertItem` writes it out as `true` when the Item is inserted
- * (ADR-0004). Give `root: false` for an Item that is only a member of another Lineage.
+ * The dev page's own keys on a sample Item, carried under the Item's `data` (ADR-0005).
  */
-export type ItemToInsert<Kind extends string = string> = Omit<Item<Kind>, "root"> & {
+export interface SampleItemData {
+  /**
+   * A readable name for the Item, such as "mig-21", unique within the dataset. The dev page's
+   * URLs name Items by slug, and turn it into the Item's id through the dev server's
+   * `/items/by-slug/...` lookup.
+   */
+  readonly slug: string;
+}
+
+/**
+ * An Item as a dataset author writes it, with Milestones of the declared kinds `Kind` and its slug
+ * under `data`. `root` may be left out on a Lineage Root: `insertItem` writes it out as `true`
+ * when the Item is inserted (ADR-0004). Give `root: false` for an Item that is only a member of
+ * another Lineage.
+ */
+export type ItemToInsert<Kind extends string = string> = Omit<
+  Item<Kind, SampleItemData>,
+  "root" | "data"
+> & {
   readonly root?: boolean;
+  readonly data: SampleItemData;
 };
 
 /**
@@ -33,14 +54,15 @@ export type ItemToInsert<Kind extends string = string> = Omit<Item<Kind>, "root"
  * place `root` defaults to `true`; the server serves Items as stored and never fills it in per
  * request.
  */
-function insertItem<Kind extends string>(item: ItemToInsert<Kind>): Item<Kind> {
+function insertItem<Kind extends string>(item: ItemToInsert<Kind>): Item<Kind, SampleItemData> {
   return { ...item, root: item.root ?? true };
 }
 
 /**
- * A Relation as the dev server holds it: `from` relates to `to` as `kind` says. For a Lineage
- * Relation such as variant-of, `from` is the member and `to` the Item it derives from, so a
- * Lineage grows from a Root along Relations that point to it. Relations are not served yet.
+ * A Relation as the dev server holds it: the Item with id `from` relates to the one with id `to`
+ * as `kind` says. For a Lineage Relation such as variant-of, `from` is the member and `to` the
+ * Item it derives from, so a Lineage grows from a Root along Relations that point to it.
+ * Relations are not served yet.
  */
 export interface DatasetRelation {
   readonly from: string;
@@ -58,7 +80,8 @@ function placeholderImage(title: string): string {
 
 const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
   {
-    id: "spitfire",
+    id: "01a2d645-5e00-7aae-aa95-c128c0344e41",
+    data: { slug: "spitfire" },
     title: "Supermarine Spitfire",
     imageUrl: placeholderImage("Supermarine Spitfire"),
     description: "British single-seat fighter of the Second World War.",
@@ -70,7 +93,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
     },
   },
   {
-    id: "spitfire-mk-ix",
+    id: "01a2d645-5e01-780e-a2ab-1d741c3386a1",
+    data: { slug: "spitfire-mk-ix" },
     title: "Spitfire Mk IX",
     imageUrl: placeholderImage("Spitfire Mk IX"),
     description: "Spitfire with a two-stage Merlin, rushed into service to match the Fw 190.",
@@ -81,7 +105,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
     },
   },
   {
-    id: "spitfire-mk-xiv",
+    id: "01a2d645-5e02-7381-81e5-187cd2f9a484",
+    data: { slug: "spitfire-mk-xiv" },
     title: "Spitfire Mk XIV",
     imageUrl: placeholderImage("Spitfire Mk XIV"),
     description: "Griffon-engined Spitfire, fast enough to catch V-1 flying bombs.",
@@ -92,7 +117,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
     },
   },
   {
-    id: "spitfire-f-24",
+    id: "01a2d645-5e03-7485-b472-6e702f323f63",
+    data: { slug: "spitfire-f-24" },
     title: "Spitfire F Mk 24",
     imageUrl: placeholderImage("Spitfire F Mk 24"),
     description: "The last Spitfire version, with a redesigned wing and a larger fuel load.",
@@ -103,7 +129,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
   },
   {
     // A Lineage Root of its own, and also a member of the Spitfire's Lineage.
-    id: "seafire",
+    id: "01a2d645-5e04-74a3-bf21-b03465e7d1ee",
+    data: { slug: "seafire" },
     title: "Supermarine Seafire",
     imageUrl: placeholderImage("Supermarine Seafire"),
     description: "Naval version of the Spitfire, adapted for carrier operations.",
@@ -114,7 +141,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
     },
   },
   {
-    id: "seafire-f-xv",
+    id: "01a2d645-5e05-7ed7-a660-ecaab3ad08d5",
+    data: { slug: "seafire-f-xv" },
     title: "Seafire F Mk XV",
     imageUrl: placeholderImage("Seafire F Mk XV"),
     description: "Griffon-engined Seafire, too late for the war against Japan.",
@@ -124,7 +152,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
     },
   },
   {
-    id: "seafire-f-47",
+    id: "01a2d645-5e06-7699-ae3e-3f3919681a1c",
+    data: { slug: "seafire-f-47" },
     title: "Seafire F Mk 47",
     imageUrl: placeholderImage("Seafire F Mk 47"),
     description: "The final Seafire, with folding wings and contra-rotating propellers.",
@@ -134,7 +163,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
     },
   },
   {
-    id: "hurricane",
+    id: "01a2d645-5e07-7cc0-9246-4851be970a89",
+    data: { slug: "hurricane" },
     title: "Hawker Hurricane",
     imageUrl: placeholderImage("Hawker Hurricane"),
     description: "British fighter that bore much of the Battle of Britain.",
@@ -146,7 +176,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
     },
   },
   {
-    id: "bf-109",
+    id: "01a2d645-5e08-7b6f-9ab7-8ba6e67881e0",
+    data: { slug: "bf-109" },
     title: "Messerschmitt Bf 109",
     imageUrl: placeholderImage("Messerschmitt Bf 109"),
     description: "German fighter built in greater numbers than any other.",
@@ -159,7 +190,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
   },
   {
     // Never flew, so it has a development start but no first flight.
-    id: "miles-m52",
+    id: "01a2d645-5e09-7b97-9787-1f4a89553e79",
+    data: { slug: "miles-m52" },
     title: "Miles M.52",
     imageUrl: placeholderImage("Miles M.52"),
     description: "British supersonic research aircraft, cancelled in 1946 before it flew.",
@@ -168,7 +200,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
     },
   },
   {
-    id: "mig-15",
+    id: "01a2d645-5e0a-79c1-afbe-9b03970f848e",
+    data: { slug: "mig-15" },
     title: "MiG-15",
     imageUrl: placeholderImage("MiG-15"),
     description: "Soviet swept-wing jet fighter that met the F-86 over Korea.",
@@ -178,7 +211,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
     },
   },
   {
-    id: "f-86",
+    id: "01a2d645-5e0b-7867-aef2-3dbbd4ef162c",
+    data: { slug: "f-86" },
     title: "North American F-86 Sabre",
     imageUrl: placeholderImage("North American F-86 Sabre"),
     description: "American swept-wing jet fighter of the Korean War.",
@@ -188,7 +222,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
     },
   },
   {
-    id: "mig-21",
+    id: "01a2d645-5e0c-73ed-83e2-d0a5a568a50e",
+    data: { slug: "mig-21" },
     title: "MiG-21",
     imageUrl: placeholderImage("MiG-21"),
     description: "Soviet delta-wing supersonic fighter, built in dozens of versions.",
@@ -199,7 +234,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
     },
   },
   {
-    id: "mig-21f-13",
+    id: "01a2d645-5e0d-7e64-890f-04bf7adaa80b",
+    data: { slug: "mig-21f-13" },
     title: "MiG-21F-13",
     imageUrl: placeholderImage("MiG-21F-13"),
     description: "The first MiG-21 built in large numbers, a clear-weather day fighter.",
@@ -210,7 +246,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
     },
   },
   {
-    id: "mig-21pf",
+    id: "01a2d645-5e0e-7199-ab1e-1c8f65886f82",
+    data: { slug: "mig-21pf" },
     title: "MiG-21PF",
     imageUrl: placeholderImage("MiG-21PF"),
     description:
@@ -222,7 +259,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
     },
   },
   {
-    id: "mig-21mf",
+    id: "01a2d645-5e0f-7f28-ba57-3d389efbf48a",
+    data: { slug: "mig-21mf" },
     title: "MiG-21MF",
     imageUrl: placeholderImage("MiG-21MF"),
     description: "Multirole MiG-21 with a more powerful engine, widely exported.",
@@ -234,7 +272,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
   },
   {
     // Has neither a development start nor a first flight.
-    id: "mig-21bis",
+    id: "01a2d645-5e10-7cb0-a43e-d03cb170bc77",
+    data: { slug: "mig-21bis" },
     title: "MiG-21bis",
     imageUrl: placeholderImage("MiG-21bis"),
     description: "Final and most numerous production version of the MiG-21.",
@@ -244,7 +283,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
     },
   },
   {
-    id: "f-4",
+    id: "01a2d645-5e11-7059-80b8-1a744b943bc2",
+    data: { slug: "f-4" },
     title: "McDonnell Douglas F-4 Phantom II",
     imageUrl: placeholderImage("McDonnell Douglas F-4 Phantom II"),
     description: "American twin-engine fighter-bomber, first flown for the US Navy.",
@@ -256,7 +296,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
     },
   },
   {
-    id: "f-4e",
+    id: "01a2d645-5e12-7b81-9169-64f0b9f066aa",
+    data: { slug: "f-4e" },
     title: "F-4E Phantom II",
     imageUrl: placeholderImage("F-4E Phantom II"),
     description: "Version of the F-4 with an internal gun, shaped by combat over Vietnam.",
@@ -267,7 +308,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
     },
   },
   {
-    id: "tu-16",
+    id: "01a2d645-5e13-7153-90b6-cae0c1b3581a",
+    data: { slug: "tu-16" },
     title: "Tupolev Tu-16",
     imageUrl: placeholderImage("Tupolev Tu-16"),
     description: "Soviet twin-jet strategic bomber.",
@@ -279,7 +321,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
     },
   },
   {
-    id: "tu-104",
+    id: "01a2d645-5e14-7ade-833a-60fca02d9c55",
+    data: { slug: "tu-104" },
     title: "Tupolev Tu-104",
     imageUrl: placeholderImage("Tupolev Tu-104"),
     description: "Soviet jet airliner derived from the Tu-16 bomber.",
@@ -290,7 +333,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
     },
   },
   {
-    id: "tu-95",
+    id: "01a2d645-5e15-7dbf-8c5f-d70378d3e1a1",
+    data: { slug: "tu-95" },
     title: "Tupolev Tu-95",
     imageUrl: placeholderImage("Tupolev Tu-95"),
     description: "Soviet four-engine turboprop strategic bomber.",
@@ -300,7 +344,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
     },
   },
   {
-    id: "comet",
+    id: "01a2d645-5e16-7191-9619-d63f51fa0297",
+    data: { slug: "comet" },
     title: "de Havilland Comet",
     imageUrl: placeholderImage("de Havilland Comet"),
     description: "The world's first commercial jet airliner.",
@@ -312,7 +357,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
     },
   },
   {
-    id: "concorde",
+    id: "01a2d645-5e17-7115-9aa7-5b83156d87a4",
+    data: { slug: "concorde" },
     title: "Concorde",
     imageUrl: placeholderImage("Concorde"),
     description: "Anglo-French supersonic airliner.",
@@ -324,7 +370,8 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
     },
   },
   {
-    id: "tu-144",
+    id: "01a2d645-5e18-7cfc-b040-7676cb83dacd",
+    data: { slug: "tu-144" },
     title: "Tupolev Tu-144",
     imageUrl: placeholderImage("Tupolev Tu-144"),
     description: "Soviet supersonic airliner, the first to fly.",
@@ -337,31 +384,67 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
 ];
 
 /** The sample Items as stored and served, each with `root` written out. */
-export const sampleItems: readonly Item<SampleMilestoneKind>[] =
+export const sampleItems: readonly Item<SampleMilestoneKind, SampleItemData>[] =
   sampleItemsToInsert.map(insertItem);
 
-export const sampleRelations: readonly DatasetRelation[] = [
-  { from: "spitfire-mk-ix", to: "spitfire", kind: "variant-of" },
-  { from: "spitfire-mk-xiv", to: "spitfire", kind: "variant-of" },
-  { from: "spitfire-f-24", to: "spitfire", kind: "variant-of" },
-  { from: "seafire", to: "spitfire", kind: "variant-of" },
-  { from: "seafire-f-xv", to: "seafire", kind: "variant-of" },
-  { from: "seafire-f-47", to: "seafire", kind: "variant-of" },
-  { from: "mig-21f-13", to: "mig-21", kind: "variant-of" },
-  { from: "mig-21pf", to: "mig-21", kind: "variant-of" },
-  { from: "mig-21mf", to: "mig-21", kind: "variant-of" },
-  { from: "mig-21bis", to: "mig-21", kind: "variant-of" },
-  { from: "f-4e", to: "f-4", kind: "variant-of" },
+/** The Item with the given slug under `data`, or undefined if there is none. */
+export function itemWithSlug<Kind extends string>(
+  items: readonly Item<Kind, SampleItemData>[],
+  slug: string,
+): Item<Kind, SampleItemData> | undefined {
+  return items.find((each) => each.data?.slug === slug);
+}
+
+/**
+ * A Relation as a dataset author writes it: like a DatasetRelation, but naming its Items by slug,
+ * for readability.
+ */
+interface RelationToInsert {
+  readonly fromSlug: string;
+  readonly toSlug: string;
+  readonly kind: string;
+}
+
+/**
+ * Turns a Relation naming its Items by slug into the Relation the dev server stores, which refers
+ * to them by id. An unknown slug stops the server at startup.
+ */
+function relationWithIds(relation: RelationToInsert): DatasetRelation {
+  function idOf(slug: string): string {
+    const item = itemWithSlug(sampleItems, slug);
+    if (item === undefined) throw new Error(`sample Relation names unknown slug "${slug}"`);
+    return item.id;
+  }
+  return { from: idOf(relation.fromSlug), to: idOf(relation.toSlug), kind: relation.kind };
+}
+
+const sampleRelationsToInsert: readonly RelationToInsert[] = [
+  { fromSlug: "spitfire-mk-ix", toSlug: "spitfire", kind: "variant-of" },
+  { fromSlug: "spitfire-mk-xiv", toSlug: "spitfire", kind: "variant-of" },
+  { fromSlug: "spitfire-f-24", toSlug: "spitfire", kind: "variant-of" },
+  { fromSlug: "seafire", toSlug: "spitfire", kind: "variant-of" },
+  { fromSlug: "seafire-f-xv", toSlug: "seafire", kind: "variant-of" },
+  { fromSlug: "seafire-f-47", toSlug: "seafire", kind: "variant-of" },
+  { fromSlug: "mig-21f-13", toSlug: "mig-21", kind: "variant-of" },
+  { fromSlug: "mig-21pf", toSlug: "mig-21", kind: "variant-of" },
+  { fromSlug: "mig-21mf", toSlug: "mig-21", kind: "variant-of" },
+  { fromSlug: "mig-21bis", toSlug: "mig-21", kind: "variant-of" },
+  { fromSlug: "f-4e", toSlug: "f-4", kind: "variant-of" },
   // The Tu-104 airliner is a type of its own, derived from the Tu-16 bomber.
-  { from: "tu-104", to: "tu-16", kind: "derived-from" },
+  { fromSlug: "tu-104", toSlug: "tu-16", kind: "derived-from" },
 ];
+
+/** The sample Relations as stored, referring to Items by their ids. */
+export const sampleRelations: readonly DatasetRelation[] =
+  sampleRelationsToInsert.map(relationWithIds);
 
 /**
  * The Items served, with Milestones of the declared kinds `Kind`, and the Relations between them.
- * Each Item is stored with `root` written out, and served as stored.
+ * Each Item is stored with `root` written out, and served as stored. An Item with a slug under
+ * `data` can be looked up by it.
  */
 export interface Dataset<Kind extends string = string> {
-  readonly items: readonly Item<Kind>[];
+  readonly items: readonly Item<Kind, SampleItemData>[];
   readonly relations: readonly DatasetRelation[];
 }
 

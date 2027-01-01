@@ -47,8 +47,8 @@ export function placementTime<Kind extends string>(
  * A drawn Item, with the time it is placed at. `Kind` is the union of the Milestone kinds declared
  * on the Timeline.
  */
-export interface PlacedItem<Kind extends string = string> {
-  readonly item: Item<Kind>;
+export interface PlacedItem<Kind extends string = string, Data = unknown> {
+  readonly item: Item<Kind, Data>;
   readonly element: HTMLElement;
   readonly placementMs: number;
 }
@@ -68,11 +68,11 @@ function defaultItemContent(item: Item): Node[] {
   return [image, title];
 }
 
-function placeItem<Kind extends string>(
-  item: Item<Kind>,
+function placeItem<Kind extends string, Data>(
+  item: Item<Kind, Data>,
   milestoneKinds: readonly Kind[],
   timeModel: TimeModel,
-): PlacedItem<Kind> | undefined {
+): PlacedItem<Kind, Data> | undefined {
   // An Item with no Placement Milestone, or one whose date cannot be read, is left out. The other
   // Items are drawn as usual.
   const placementMs = placementTimeIn(item, milestoneKinds, timeModel);
@@ -132,10 +132,10 @@ function stackItems(
  * still give it a `min-height`. `Kind` is the union of the Milestone kinds declared on the
  * Timeline.
  */
-export interface ThreadBand<Kind extends string = string> {
+export interface ThreadBand<Kind extends string = string, Data = unknown> {
   readonly element: HTMLElement;
   /** Replaces the drawn Items with these, placed across the visible range. */
-  drawItems(items: readonly Item<Kind>[], range: VisibleRange): void;
+  drawItems(items: readonly Item<Kind, Data>[], range: VisibleRange): void;
   /**
    * Moves the drawn Items to where they sit across the visible range. They are stacked anew
    * only when the scale has changed, by a zoom or a resize, so panning never moves an Item
@@ -143,21 +143,21 @@ export interface ThreadBand<Kind extends string = string> {
    */
   position(range: VisibleRange): boolean;
   /** The drawn Item that `node` is part of, if any. */
-  placedItemAt(node: Node): PlacedItem<Kind> | undefined;
+  placedItemAt(node: Node): PlacedItem<Kind, Data> | undefined;
   /** The drawn Item with this id, if any. */
-  placedItemWithId(id: string): PlacedItem<Kind> | undefined;
+  placedItemWithId(id: string): PlacedItem<Kind, Data> | undefined;
 }
 
-export function createThreadBand<Kind extends string>(
+export function createThreadBand<Kind extends string, Data>(
   milestoneKinds: readonly Kind[],
   timeModel: TimeModel,
   stacking: Stacking = firstFreeTier,
-): ThreadBand<Kind> {
+): ThreadBand<Kind, Data> {
   const element = document.createElement("div");
   element.className = "chronographia-thread";
   element.style.position = "relative";
 
-  let placedItems: PlacedItem<Kind>[] = [];
+  let placedItems: PlacedItem<Kind, Data>[] = [];
   /** The scale the drawn Items were last stacked at, if they have been since being drawn. */
   let stackedAt: { readonly durationMs: number; readonly widthPx: number } | undefined;
 

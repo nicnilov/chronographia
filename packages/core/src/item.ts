@@ -25,9 +25,17 @@ export type Milestones<Kind extends string = string> = string extends Kind
 
 /**
  * One entry in the history being shown, such as an aircraft model. `Kind` is the union of the
- * Milestone kinds declared on the Timeline.
+ * Milestone kinds declared on the Timeline, and `Data` the type of the host's own keys, carried
+ * under `data`.
+ *
+ * Every top-level key is the library's. A host's own keys go under `data` (ADR-0005).
  */
-export interface Item<Kind extends string = string> {
+export interface Item<Kind extends string = string, Data = unknown> {
+  /**
+   * Identifies the Item. It is opaque: the library never parses, orders or derives meaning from
+   * it, and only compares ids for equality. A host whose keys are numbers turns them into
+   * strings.
+   */
   readonly id: string;
   readonly title: string;
   readonly imageUrl: string;
@@ -41,4 +49,9 @@ export interface Item<Kind extends string = string> {
    * keys (ADR-0004).
    */
   readonly root: boolean;
+  /**
+   * The host's own keys, of the host's own type. The library carries them through unchanged, to
+   * the Card renderer for one, and never reads them (ADR-0005).
+   */
+  readonly data?: Data;
 }

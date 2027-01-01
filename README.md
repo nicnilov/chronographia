@@ -57,6 +57,12 @@ Inside a herdr pane, `pnpm dev:panes` does both: it splits the current pane to t
 
 The dev page reaches the dev server through the `/api` proxy in `apps/dev/vite.config.ts`. If the dev server runs elsewhere, set `DEV_SERVER_URL` when starting the dev page. Neither needs a build first: both use the core package's TypeScript sources directly. The dev server's endpoints are described in `apps/dev-server/README.md`.
 
+## Items and host keys
+
+An Item's `id` is opaque: the library never parses it, orders by it or derives meaning from it, and only compares ids for equality. Store UUIDs, or anything else that is a string; a host whose keys are numbers turns them into strings.
+
+Every top-level key on an Item belongs to the library. A host's own keys go under the Item's optional `data` property, which the library carries through unchanged and never reads, so a key the library adds later can never clash with a host's (ADR-0005). `Item`, `DataSource` and `CardRenderer` take the host's `data` type as their second type parameter, and `createTimeline` infers it from the Data Source, so a Card renderer reads `item.data` with the host's own type. In an Item written as an object literal, a host key put beside the library's keys fails to type-check (TypeScript's excess-property check). The dev page's Items carry a readable slug this way, under `data`.
+
 ## Placing Items
 
 `createTimeline` takes `milestoneKinds`: every Milestone kind an Item may have, chosen by the data author, in placement priority order. Each Item is placed at its Placement Milestone, the first of those kinds it has. For example, with `["development-start", "first-flight", "service-entry"]` an aircraft is placed at its development start, at its first flight when it has no development start, and at its service entry when it has neither.

@@ -1,7 +1,11 @@
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Item } from "@chronographia/core";
-import { createDevServer, type DevServerOptions } from "../src/server.ts";
+import { sampleDataset } from "../src/sample-dataset.ts";
+import { createDevServer, type DevServerOptions, type SampleItemData } from "../src/server.ts";
+
+/** An Item as the dev server stores it, which may carry a slug under `data`. */
+type DatasetItem = Item<string, SampleItemData>;
 
 let server: ReturnType<typeof createDevServer> | undefined;
 
@@ -23,14 +27,33 @@ async function getItems(baseUrl: string, params: Params) {
     for (const each of typeof value === "string" ? [value] : value) query.append(name, each);
   }
   const response = await fetch(`${baseUrl}/items?${query}`);
-  const body = (await response.json()) as { items?: Item[]; error?: string };
-  return { status: response.status, ids: body.items?.map((item) => item.id), body };
+  const body = (await response.json()) as {
+    items?: Item<string, Partial<SampleItemData>>[];
+    error?: string;
+  };
+  return {
+    status: response.status,
+    ids: body.items?.map((item) => item.id),
+    // The sample Items' readable slugs, which they carry under `data`.
+    slugs: body.items?.map((item) => item.data?.slug),
+    body,
+  };
+}
+
+/** The id of the sample Item with the given slug, looked up over HTTP. */
+async function sampleId(baseUrl: string, slug: string): Promise<string> {
+  const response = await fetch(`${baseUrl}/items/by-slug/${encodeURIComponent(slug)}`);
+  if (response.status !== 200) throw new Error(`No sample Item with slug "${slug}"`);
+  return ((await response.json()) as Item).id;
 }
 
 /** The Main View and the MiG-21's Lineage of `variant-of` versions, fetched separately. */
 async function getMainViewAndMigLineage(baseUrl: string) {
   const mainView = await getItems(baseUrl, {});
-  const lineage = await getItems(baseUrl, { lineage: "mig-21", lineageRelation: "variant-of" });
+  const lineage = await getItems(baseUrl, {
+    lineage: await sampleId(baseUrl, "mig-21"),
+    lineageRelation: "variant-of",
+  });
   return {
     mainView,
     lineage,
@@ -75,38 +98,37 @@ describe("dev server", () => {
     expect(response.headers.get("content-type")).toMatch(/^application\/json/);
     const { items } = (await response.json()) as { items: Item[] };
     expect(items.length).toBeGreaterThanOrEqual(12);
-    expect(items.find((item) => item.id === "mig-21")).toMatchObject({
+    const migId = await sampleId(baseUrl, "mig-21");
+    expect(items.find((item) => item.id === migId)).toMatchObject({
       title: "MiG-21",
       milestones: { "first-flight": { date: "1955-02-14" } },
     });
   });
 
   it("serves only the Lineage Roots for the Main View, so the MiG-21 appears once and its versions don't", async () => {
-    const { status, body } = await getItems(baseUrl, {});
+    const { status, slugs, body } = await getItems(baseUrl, {});
 
     expect(status).toBe(200);
-    const items = body.items ?? [];
-    expect(items.filter((item) => item.id === "mig-21")).toHaveLength(1);
-    const ids = items.map((item) => item.id);
+    expect(slugs?.filter((slug) => slug === "mig-21")).toHaveLength(1);
     for (const member of ["mig-21f-13", "mig-21pf", "mig-21mf", "mig-21bis", "spitfire-mk-ix"]) {
-      expect(ids).not.toContain(member);
+      expect(slugs).not.toContain(member);
     }
     // The Seafire is a Root of its own, as well as a member of the Spitfire's Lineage.
-    expect(ids).toEqual(expect.arrayContaining(["spitfire", "seafire"]));
-    expect(items.every((item) => item.root === true)).toBe(true);
+    expect(slugs).toEqual(expect.arrayContaining(["spitfire", "seafire"]));
+    expect(body.items?.every((item) => item.root === true)).toBe(true);
   });
 
   it("serves only the Lineage Roots placed within a Main View window", async () => {
     // The MiG-21 (1955), F-4 (1958) and Tu-104 (1955) first flew in this window, and so did the
     // MiG-21F-13 (1958), which is only a version of the MiG-21.
-    const { status, ids } = await getItems(baseUrl, {
+    const { status, slugs } = await getItems(baseUrl, {
       from: "1955-01-01",
       to: "1960-01-01",
       milestoneKind: "first-flight",
     });
 
     expect(status).toBe(200);
-    expect(ids).toEqual(["mig-21", "f-4", "tu-104"]);
+    expect(slugs).toEqual(["mig-21", "f-4", "tu-104"]);
   });
 
   it("writes out root on every Item it serves, true on a Root and false on a member", async () => {
@@ -115,16 +137,16 @@ describe("dev server", () => {
     for (const item of items) {
       expect(item).toHaveProperty("root", expect.any(Boolean));
     }
-    expect(mainView.body.items?.find((item) => item.id === "spitfire")).toHaveProperty(
+    expect(mainView.body.items?.find((item) => item.data?.slug === "spitfire")).toHaveProperty(
       "root",
       true,
     );
-    expect(lineage.body.items?.map(({ id, root }) => ({ id, root }))).toEqual([
-      { id: "mig-21", root: true },
-      { id: "mig-21f-13", root: false },
-      { id: "mig-21pf", root: false },
-      { id: "mig-21mf", root: false },
-      { id: "mig-21bis", root: false },
+    expect(lineage.body.items?.map(({ data, root }) => ({ slug: data?.slug, root }))).toEqual([
+      { slug: "mig-21", root: true },
+      { slug: "mig-21f-13", root: false },
+      { slug: "mig-21pf", root: false },
+      { slug: "mig-21mf", root: false },
+      { slug: "mig-21bis", root: false },
     ]);
   });
 
@@ -177,21 +199,21 @@ describe("dev server windowed queries", () => {
     baseUrl = await start();
   });
 
-  async function idsWithin(
+  async function slugsWithin(
     from: string,
     to: string,
     milestoneKinds: readonly string[],
-  ): Promise<string[]> {
+  ): Promise<(string | undefined)[]> {
     const result = await getItems(baseUrl, { from, to, milestoneKind: milestoneKinds });
     expect(result.status).toBe(200);
-    return result.ids ?? [];
+    return result.slugs ?? [];
   }
 
   it("returns only the Items placed within the window", async () => {
     // Seafire: no development start, first flight 1942. Miles M.52: development start
     // 1943-01-01, never flew. Every other Lineage Root is placed before 1940 or after 1945.
     expect(
-      await idsWithin("1940-01-01", "1945-01-01", ["development-start", "first-flight"]),
+      await slugsWithin("1940-01-01", "1945-01-01", ["development-start", "first-flight"]),
     ).toEqual(["seafire", "miles-m52"]);
   });
 
@@ -199,14 +221,14 @@ describe("dev server windowed queries", () => {
     // The Hurricane and Bf 109 first flew in 1935 but were started in 1934, so the order of the
     // list decides whether they are placed in 1935.
     expect(
-      await idsWithin("1935-01-01", "1936-01-01", ["first-flight", "development-start"]),
+      await slugsWithin("1935-01-01", "1936-01-01", ["first-flight", "development-start"]),
     ).toEqual(["hurricane", "bf-109"]);
     expect(
-      await idsWithin("1935-01-01", "1936-01-01", ["development-start", "first-flight"]),
+      await slugsWithin("1935-01-01", "1936-01-01", ["development-start", "first-flight"]),
     ).toEqual([]);
     // With only one name listed, an Item without that Milestone is placed nowhere.
-    expect(await idsWithin("1940-01-01", "1945-01-01", ["first-flight"])).toEqual(["seafire"]);
-    expect(await idsWithin("1940-01-01", "1945-01-01", ["development-start"])).toEqual([
+    expect(await slugsWithin("1940-01-01", "1945-01-01", ["first-flight"])).toEqual(["seafire"]);
+    expect(await slugsWithin("1940-01-01", "1945-01-01", ["development-start"])).toEqual([
       "miles-m52",
     ]);
   });
@@ -215,14 +237,14 @@ describe("dev server windowed queries", () => {
     // The Spitfire's development start (1934) places it, so its 1936 first flight, which is in
     // this window, does not.
     expect(
-      await idsWithin("1936-01-01", "1937-01-01", ["development-start", "first-flight"]),
+      await slugsWithin("1936-01-01", "1937-01-01", ["development-start", "first-flight"]),
     ).toEqual([]);
-    expect(await idsWithin("1936-01-01", "1937-01-01", ["first-flight"])).toEqual(["spitfire"]);
+    expect(await slugsWithin("1936-01-01", "1937-01-01", ["first-flight"])).toEqual(["spitfire"]);
   });
 
   it("includes an Item placed exactly at the window's start", async () => {
     // The Spitfire, Hurricane and Bf 109 all have a development start of 1934-01-01.
-    expect(await idsWithin("1934-01-01", "1934-01-02", ["development-start"])).toEqual([
+    expect(await slugsWithin("1934-01-01", "1934-01-02", ["development-start"])).toEqual([
       "spitfire",
       "hurricane",
       "bf-109",
@@ -230,11 +252,11 @@ describe("dev server windowed queries", () => {
   });
 
   it("excludes an Item placed exactly at the window's end", async () => {
-    expect(await idsWithin("1933-01-01", "1934-01-01", ["development-start"])).toEqual([]);
+    expect(await slugsWithin("1933-01-01", "1934-01-01", ["development-start"])).toEqual([]);
   });
 
   it("serves no Items for an empty window", async () => {
-    expect(await idsWithin("1934-01-01", "1934-01-01", ["development-start"])).toEqual([]);
+    expect(await slugsWithin("1934-01-01", "1934-01-01", ["development-start"])).toEqual([]);
   });
 
   it.each([
@@ -252,7 +274,7 @@ describe("dev server windowed queries", () => {
 });
 
 describe("dev server windowed queries over a given dataset", () => {
-  const items: Item[] = [
+  const items: DatasetItem[] = [
     {
       // Its first listed Milestone has a date that can't be read; its second is in the window.
       id: "unreadable-first",
@@ -320,7 +342,7 @@ describe("dev server data", () => {
       root: true,
       milestones: { "not-declared": { date: "1941-01-01" } },
     },
-  ] as unknown as Item[];
+  ] as unknown as DatasetItem[];
 
   it("serves Items as they are, without checking them", async () => {
     const baseUrl = await start({ dataset: { items: broken, relations: [] } });
@@ -351,7 +373,7 @@ describe("dev server data without root", () => {
   const items = [
     { id: "root", title: "", imageUrl: "", description: "", root: true, milestones: {} },
     { id: "unmarked", title: "", imageUrl: "", description: "", milestones: {} },
-  ] as unknown as Item[];
+  ] as unknown as DatasetItem[];
   const relations = [{ from: "unmarked", to: "root", kind: "variant-of" }];
 
   it("never reads a missing root as true, so the Item is not on the Main View", async () => {
@@ -380,12 +402,14 @@ describe("dev server Lineage queries", () => {
     baseUrl = await start();
   });
 
-  const lineage = (params: Params) => getItems(baseUrl, params);
+  /** GETs a sample Lineage, named by its Root's slug, which is turned into the Root's id. */
+  const lineage = async ({ lineage: rootSlug, ...params }: Params & { lineage: string }) =>
+    getItems(baseUrl, { lineage: await sampleId(baseUrl, rootSlug), ...params });
 
   it("returns the Lineage's members within the window, and its Root whatever the window", async () => {
     // The Spitfire was started in 1934 and first flew in 1936, so it is outside this window. The
     // Mk IX (1942) and Mk XIV (1943) are inside it, and the F Mk 24 (1946) is not.
-    const { status, ids } = await lineage({
+    const { status, slugs } = await lineage({
       lineage: "spitfire",
       lineageRelation: "variant-of",
       from: "1942-01-01",
@@ -394,7 +418,7 @@ describe("dev server Lineage queries", () => {
     });
 
     expect(status).toBe(200);
-    expect(ids).toEqual(["spitfire", "spitfire-mk-ix", "spitfire-mk-xiv", "seafire"]);
+    expect(slugs).toEqual(["spitfire", "spitfire-mk-ix", "spitfire-mk-xiv", "seafire"]);
   });
 
   it("includes another Lineage Root it reaches, but not that Root's members", async () => {
@@ -402,32 +426,31 @@ describe("dev server Lineage queries", () => {
     // and F Mk 47, belong only to the Seafire's Lineage.
     expect(await lineage({ lineage: "spitfire", lineageRelation: "variant-of" })).toMatchObject({
       status: 200,
-      ids: ["spitfire", "spitfire-mk-ix", "spitfire-mk-xiv", "spitfire-f-24", "seafire"],
+      slugs: ["spitfire", "spitfire-mk-ix", "spitfire-mk-xiv", "spitfire-f-24", "seafire"],
     });
     expect(await lineage({ lineage: "seafire", lineageRelation: "variant-of" })).toMatchObject({
       status: 200,
-      ids: ["seafire", "seafire-f-xv", "seafire-f-47"],
+      slugs: ["seafire", "seafire-f-xv", "seafire-f-47"],
     });
   });
 
   it("follows only the Relation kinds the request names as Lineage Relations", async () => {
     // The Tu-104 airliner is derived-from the Tu-16 bomber, not a variant-of it.
     expect(await lineage({ lineage: "tu-16", lineageRelation: "variant-of" })).toMatchObject({
-      ids: ["tu-16"],
+      slugs: ["tu-16"],
     });
     expect(await lineage({ lineage: "tu-16", lineageRelation: "derived-from" })).toMatchObject({
-      ids: ["tu-16", "tu-104"],
+      slugs: ["tu-16", "tu-104"],
     });
     expect(
       await lineage({ lineage: "spitfire", lineageRelation: ["derived-from", "variant-of"] }),
     ).toMatchObject({
-      ids: ["spitfire", "spitfire-mk-ix", "spitfire-mk-xiv", "spitfire-f-24", "seafire"],
+      slugs: ["spitfire", "spitfire-mk-ix", "spitfire-mk-xiv", "spitfire-f-24", "seafire"],
     });
   });
 
   it.each([
     ["no Lineage Relation kind", { lineage: "spitfire" }, 400],
-    ["an unknown Root", { lineage: "no-such-item", lineageRelation: "variant-of" }, 404],
     ["an Item that is not a Root", { lineage: "mig-21bis", lineageRelation: "variant-of" }, 400],
     [
       "an invalid window",
@@ -438,6 +461,17 @@ describe("dev server Lineage queries", () => {
     const result = await lineage(query);
 
     expect(result.status).toBe(status);
+    expect(result.body).toMatchObject({ error: expect.any(String) });
+  });
+
+  it("answers a Lineage with an unknown Root with 404", async () => {
+    // A well-formed UUID that no sample Item has.
+    const result = await getItems(baseUrl, {
+      lineage: "00000000-0000-7000-8000-000000000000",
+      lineageRelation: "variant-of",
+    });
+
+    expect(result.status).toBe(404);
     expect(result.body).toMatchObject({ error: expect.any(String) });
   });
 
@@ -453,7 +487,7 @@ describe("dev server Lineage queries", () => {
 });
 
 describe("dev server Lineage queries over a given graph", () => {
-  function item(id: string, root = true): Item {
+  function item(id: string, root = true): DatasetItem {
     return {
       id,
       title: id,
@@ -507,5 +541,76 @@ describe("dev server Lineage queries over a given graph", () => {
 
     expect(await lineageIds(baseUrl, "root")).toEqual(["root", "left", "right", "hybrid"]);
     expect(await lineageIds(baseUrl, "other-root")).toEqual(["hybrid", "other-root"]);
+  });
+});
+
+describe("dev server sample ids and slugs", () => {
+  // A UUID, of any version, in its canonical text form.
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+  it("gives every sample Item a UUID for its id and a readable slug under data", () => {
+    for (const item of sampleDataset.items) {
+      expect(item.id).toMatch(uuid);
+      expect(item.data?.slug).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+    }
+    const ids = sampleDataset.items.map((item) => item.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const slugs = sampleDataset.items.map((item) => item.data?.slug);
+    expect(new Set(slugs).size).toBe(slugs.length);
+  });
+
+  it("refers to sample Items by their ids in every sample Relation", () => {
+    const ids = new Set(sampleDataset.items.map((item) => item.id));
+    expect(sampleDataset.relations.length).toBeGreaterThan(0);
+    for (const relation of sampleDataset.relations) {
+      expect(ids).toContain(relation.from);
+      expect(ids).toContain(relation.to);
+    }
+  });
+
+  it("looks a sample Item up by its slug", async () => {
+    const baseUrl = await start();
+
+    const response = await fetch(`${baseUrl}/items/by-slug/mig-21`);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toMatch(/^application\/json/);
+    const item = (await response.json()) as Item<string, SampleItemData>;
+    expect(item).toMatchObject({ title: "MiG-21", root: true, data: { slug: "mig-21" } });
+    expect(item.id).toMatch(uuid);
+  });
+
+  it("answers an unknown slug with 404", async () => {
+    const baseUrl = await start();
+
+    const response = await fetch(`${baseUrl}/items/by-slug/no-such-slug`);
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ error: expect.any(String) });
+  });
+
+  it("answers a slug with a malformed escape with 400, and keeps serving", async () => {
+    const baseUrl = await start();
+
+    const response = await fetch(`${baseUrl}/items/by-slug/%E0`);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: expect.any(String) });
+    expect((await fetch(`${baseUrl}/health`)).status).toBe(200);
+  });
+
+  it("serves the MiG-21's Lineage for its id, found by slug, but not for its slug", async () => {
+    const baseUrl = await start();
+    const migId = await sampleId(baseUrl, "mig-21");
+
+    const byId = await getItems(baseUrl, { lineage: migId, lineageRelation: "variant-of" });
+    const bySlug = await getItems(baseUrl, { lineage: "mig-21", lineageRelation: "variant-of" });
+
+    expect(byId).toMatchObject({
+      status: 200,
+      slugs: ["mig-21", "mig-21f-13", "mig-21pf", "mig-21mf", "mig-21bis"],
+    });
+    expect(byId.ids?.[0]).toBe(migId);
+    expect(bySlug.status).toBe(404);
   });
 });
