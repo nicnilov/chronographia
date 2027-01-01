@@ -74,6 +74,7 @@ function mount(
     milestoneKinds?: readonly string[];
     visibleRange?: TimeRange;
     zoomBounds?: TimelineOptions["zoomBounds"];
+    renderCard?: TimelineOptions["renderCard"];
   } = {},
 ) {
   container = document.createElement("div");
@@ -87,6 +88,7 @@ function mount(
     visibleRange: options.visibleRange ?? visibleRange,
     // From a day to 1000 years, wide enough that the bounds only matter where a test sets them.
     zoomBounds: options.zoomBounds ?? { minDurationMs: day, maxDurationMs: 365_250 * day },
+    ...(options.renderCard && { renderCard: options.renderCard }),
   });
   return timeline;
 }
@@ -1072,8 +1074,15 @@ describe("Cards", () => {
   });
 
   async function mountWithItems(...items: Item[]) {
+    return mountWithCardRenderer(undefined, ...items);
+  }
+
+  async function mountWithCardRenderer(
+    renderCard: TimelineOptions["renderCard"],
+    ...items: Item[]
+  ) {
     const fake = scriptedDataSource();
-    mount(fake.dataSource);
+    mount(fake.dataSource, { renderCard });
     fake.lastRequest().respond({ items });
     await settle();
     return fake;
@@ -1381,6 +1390,81 @@ describe("Cards", () => {
   // window reload while a Card is open, which arrives with "Windows load as you pan" (#20).
   it.todo("moves an open Card to its Item among Items redrawn by a window reload");
   it.todo("closes an open Card when a window reload no longer draws its Item");
+
+  describe("with a host Card renderer", () => {
+    it("shows what the host renders for the clicked Item inside the library's Card", async () => {
+      await mountWithCardRenderer(({ item }) => {
+        const heading = document.createElement("h2");
+        heading.className = "host-card-heading";
+        heading.textContent = `Host card for ${item.title}`;
+        return heading;
+      }, spitfire);
+
+      click(renderedItem("spitfire"));
+
+      const card = openCard();
+      expect(card.querySelector(".host-card-heading")?.textContent).toBe(
+        "Host card for Title of spitfire",
+      );
+      expect(card.querySelector(".chronographia-card-title")).toBeNull();
+    });
+
+    it("keeps the library's close control and placement around the host's content", async () => {
+      await mountWithCardRenderer(() => document.createTextNode("Host content"), spitfire);
+
+      click(renderedItem("spitfire"));
+
+      const card = openCard();
+      expect(card.textContent).toContain("Host content");
+      expect(card.style.position).toBe("absolute");
+      // The Spitfire sits 2255 days into the range, in its left half, so the Card extends right.
+      expect(leftPercent(card)).toBeCloseTo((2255 * 100) / 7305, 6);
+      card.querySelector<HTMLElement>(".chronographia-card-close")?.click();
+      expect(cards()).toHaveLength(0);
+    });
+
+    it("shows several nodes the host returns in a fragment", async () => {
+      await mountWithCardRenderer(({ item }) => {
+        const fragment = document.createDocumentFragment();
+        const first = document.createElement("p");
+        first.textContent = item.id;
+        const second = document.createElement("p");
+        second.textContent = item.description;
+        fragment.append(first, second);
+        return fragment;
+      }, spitfire);
+
+      click(renderedItem("spitfire"));
+
+      expect([...openCard().querySelectorAll("p")].map((p) => p.textContent)).toEqual([
+        "spitfire",
+        "Description of spitfire",
+      ]);
+    });
+
+    it("renders the new Item when another Item's Card replaces an open one", async () => {
+      const rendered: string[] = [];
+      await mountWithCardRenderer(
+        ({ item }) => {
+          rendered.push(item.id);
+          return document.createTextNode(`Host card for ${item.id}`);
+        },
+        spitfire,
+        hurricane,
+      );
+      click(renderedItem("spitfire"));
+
+      click(renderedItem("hurricane"));
+
+      expect(rendered).toEqual(["spitfire", "hurricane"]);
+      expect(openCard().textContent).toContain("Host card for hurricane");
+      expect(openCard().textContent).not.toContain("Host card for spitfire");
+    });
+
+    // The library does not load Item Details yet; "Item Details on Card open" (#17) adds them
+    // to what the renderer is given and renders the open Card again when they arrive.
+    it.todo("renders the open Card again with its Item Details once they arrive");
+  });
 
   it("removes an open Card when the Timeline is destroyed", async () => {
     await mountWithItems(spitfire);
