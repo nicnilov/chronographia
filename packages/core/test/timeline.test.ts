@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createTimeline,
   type DataSource,
@@ -56,6 +56,8 @@ function item(fields: { readonly id: string; readonly milestones: Milestones }):
 
 /** First flown 1936-03-05, which is 2255 days after the default range starts. */
 const spitfire = item({ id: "spitfire", milestones: { "first-flight": { date: "1936-03-05" } } });
+/** Where the Spitfire sits across the default range, as a percentage of its width. */
+const spitfireLeft = (2255 / 7305) * 100;
 
 // 1930-01-01 to 1950-01-01 UTC spans 7305 days, so one day is 100 / 7305 percent.
 const visibleRange = {
@@ -118,6 +120,21 @@ function pointer(type: string, clientX: number, fields: PointerEventInit = {}) {
     clientY: 100,
     ...fields,
   });
+}
+
+/**
+ * A wheel event at the given horizontal position. happy-dom's WheelEvent leaves out the
+ * MouseEvent fields a browser's has, so the pointer position is set by hand.
+ */
+function wheelEvent(clientX: number, fields: WheelEventInit = {}): WheelEvent {
+  const event = new WheelEvent("wheel", {
+    bubbles: true,
+    cancelable: true,
+    clientY: 100,
+    ...fields,
+  });
+  Object.defineProperty(event, "clientX", { value: clientX });
+  return event;
 }
 
 afterEach(() => {
@@ -474,10 +491,9 @@ describe("Timeline axis", () => {
 
   /** Turns the wheel over the Timeline, at the middle of its width. */
   function zoomIn() {
-    const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100 });
-    // happy-dom's WheelEvent leaves out clientX, so it is set by hand.
-    Object.defineProperty(event, "clientX", { value: widthPx / 2 });
-    container.querySelector(".chronographia-thread")?.dispatchEvent(event);
+    container
+      .querySelector(".chronographia-thread")
+      ?.dispatchEvent(wheelEvent(widthPx / 2, { deltaY: -100 }));
   }
 
   /**
@@ -923,7 +939,6 @@ describe("Zooming with the wheel", () => {
   // As for panning, the Timeline is laid out at 730.5 px, so one pixel is 10 days at first.
   // The Spitfire (1936-03-05, day 2255) is then at 225.5 px.
   const widthPx = 730.5;
-  const spitfireLeft = (2255 / 7305) * 100;
   /** First flown 1940-01-01, 3652 days after the range starts and 1397 after the Spitfire. */
   const hurricane = item({
     id: "hurricane",
@@ -947,17 +962,7 @@ describe("Zooming with the wheel", () => {
 
   /** Turns the wheel over the Thread; a negative deltaY (wheel away from the viewer) zooms in. */
   function wheel(clientX: number, deltaY: number, fields: WheelEventInit = {}): WheelEvent {
-    const event = new WheelEvent("wheel", {
-      bubbles: true,
-      cancelable: true,
-      clientX,
-      clientY: 100,
-      deltaY,
-      ...fields,
-    });
-    // happy-dom's WheelEvent leaves out the MouseEvent fields a browser's has, so the
-    // pointer position is set by hand.
-    Object.defineProperty(event, "clientX", { value: clientX });
+    const event = wheelEvent(clientX, { deltaY, ...fields });
     const thread = container.querySelector(".chronographia-thread");
     if (!thread) throw new Error("No Thread rendered");
     thread.dispatchEvent(event);
@@ -1397,13 +1402,20 @@ describe("Cards", () => {
           const title = card.querySelector(".chronographia-card-title");
           if (!title) throw new Error("The Card has no title");
           expect(getComputedStyle(title).color).toBe("rgb(4, 5, 6)");
-          // The library sets only where the Card is and how tall it may be, never how it looks.
+          // The library sets only where the Card is, how tall it may be and that its scrolling
+          // stays inside it, never how it looks.
           const inlineProperties = Array.from({ length: card.style.length }, (_, i) =>
             card.style.item(i),
           );
-          expect(["bottom", "left", "max-height", "position", "right", "top"]).toEqual(
-            expect.arrayContaining(inlineProperties),
-          );
+          expect([
+            "bottom",
+            "left",
+            "max-height",
+            "overscroll-behavior",
+            "position",
+            "right",
+            "top",
+          ]).toEqual(expect.arrayContaining(inlineProperties));
         }
       }
     } finally {
@@ -1496,6 +1508,231 @@ describe("Cards", () => {
     it.todo("renders the open Card again with its Item Details once they arrive");
   });
 
+  describe("scrolling with the wheel", () => {
+    // The Timeline is laid out 730.5 px wide, so a wheel over it would zoom, and the
+    // Spitfire's place shows whether the visible range changed.
+    let style: HTMLStyleElement;
+
+    async function openSpitfireCard(
+      options: { renderCard?: TimelineOptions["renderCard"] } = {},
+    ): Promise<HTMLElement> {
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+        new DOMRect(0, 0, 730.5, 400),
+      );
+      await mountWithItems([spitfire], options);
+      click(renderedItem("spitfire"));
+      return openCard();
+    }
+
+    /**
+     * Gives `element` the scroll geometry a browser would lay it out with: `contentPx` of
+     * content in a `boxPx` tall box, scrolled down by `scrolledPx`. happy-dom does no layout.
+     */
+    function layOutScroll(
+      element: Element,
+      geometry: { boxPx: number; contentPx: number; scrolledPx: number },
+    ) {
+      Object.defineProperties(element, {
+        clientHeight: { configurable: true, value: geometry.boxPx },
+        scrollHeight: { configurable: true, value: geometry.contentPx },
+        scrollTop: { configurable: true, value: geometry.scrolledPx },
+      });
+    }
+
+    /** Turns the wheel over `target`; a positive deltaY scrolls down. */
+    function wheel(target: Element, deltaY: number, fields: WheelEventInit = {}): WheelEvent {
+      const event = wheelEvent(fields.clientX ?? 225.5, { deltaY, ...fields });
+      target.dispatchEvent(event);
+      return event;
+    }
+
+    function description(card: HTMLElement): Element {
+      const element = card.querySelector(".chronographia-card-description");
+      if (!element) throw new Error("The Card has no description");
+      return element;
+    }
+
+    beforeEach(() => {
+      // As a host's CSS would, the Card scrolls content taller than it. Set by its longhand,
+      // because happy-dom does not expand the overflow shorthand into it as a browser does.
+      style = document.createElement("style");
+      style.textContent = ".chronographia-card { overflow-y: auto; }";
+      document.head.append(style);
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      style.remove();
+    });
+
+    it("leaves a wheel over an overflowing Card to scroll its content, without zooming", async () => {
+      const card = await openSpitfireCard();
+      layOutScroll(card, { boxPx: 200, contentPx: 500, scrolledPx: 100 });
+
+      // Not prevented, so the browser scrolls the Card's content.
+      expect(wheel(description(card), 100).defaultPrevented).toBe(false);
+      expect(wheel(description(card), -100).defaultPrevented).toBe(false);
+      expect(leftPercent(renderedItem("spitfire"))).toBeCloseTo(spitfireLeft, 6);
+    });
+
+    it("does nothing with a wheel up over a Card scrolled to the top", async () => {
+      const card = await openSpitfireCard();
+      layOutScroll(card, { boxPx: 200, contentPx: 500, scrolledPx: 0 });
+
+      // Prevented, so the page does not scroll either.
+      expect(wheel(description(card), -100).defaultPrevented).toBe(true);
+      expect(leftPercent(renderedItem("spitfire"))).toBeCloseTo(spitfireLeft, 6);
+    });
+
+    it("does nothing with a wheel down over a Card scrolled to the bottom", async () => {
+      const card = await openSpitfireCard();
+      layOutScroll(card, { boxPx: 200, contentPx: 500, scrolledPx: 300 });
+
+      expect(wheel(description(card), 100).defaultPrevented).toBe(true);
+      expect(leftPercent(renderedItem("spitfire"))).toBeCloseTo(spitfireLeft, 6);
+    });
+
+    it("does nothing with a wheel over a Card whose content fits", async () => {
+      const card = await openSpitfireCard();
+      layOutScroll(card, { boxPx: 200, contentPx: 200, scrolledPx: 0 });
+
+      expect(wheel(description(card), 100).defaultPrevented).toBe(true);
+      expect(wheel(description(card), -100).defaultPrevented).toBe(true);
+      expect(leftPercent(renderedItem("spitfire"))).toBeCloseTo(spitfireLeft, 6);
+    });
+
+    it("does nothing with a wheel over a Card the host's CSS does not let scroll", async () => {
+      style.textContent = ".chronographia-card { overflow-y: hidden; }";
+      const card = await openSpitfireCard();
+      layOutScroll(card, { boxPx: 200, contentPx: 500, scrolledPx: 100 });
+
+      expect(wheel(description(card), 100).defaultPrevented).toBe(true);
+      expect(leftPercent(renderedItem("spitfire"))).toBeCloseTo(spitfireLeft, 6);
+    });
+
+    it("does nothing with a sideways wheel over a Card that does not scroll sideways", async () => {
+      const card = await openSpitfireCard();
+      layOutScroll(card, { boxPx: 200, contentPx: 500, scrolledPx: 100 });
+
+      expect(wheel(description(card), 0, { deltaX: 50 }).defaultPrevented).toBe(true);
+    });
+
+    it("leaves a wheel over a scrolling part of the host's Card content to scroll it", async () => {
+      const card = await openSpitfireCard({
+        renderCard: () => {
+          const list = document.createElement("div");
+          list.className = "host-list";
+          list.style.overflowY = "auto";
+          list.append(document.createElement("p"));
+          return list;
+        },
+      });
+      // The Card itself fits, but the host's list inside it scrolls.
+      layOutScroll(card, { boxPx: 200, contentPx: 200, scrolledPx: 0 });
+      const list = card.querySelector(".host-list");
+      if (!list) throw new Error("The host's content is not in the Card");
+      layOutScroll(list, { boxPx: 100, contentPx: 300, scrolledPx: 0 });
+      const paragraph = list.querySelector("p") ?? list;
+
+      expect(wheel(paragraph, 100).defaultPrevented).toBe(false);
+      // The list is at its top and the Card fits, so a wheel up has nothing to scroll.
+      expect(wheel(paragraph, -100).defaultPrevented).toBe(true);
+      expect(leftPercent(renderedItem("spitfire"))).toBeCloseTo(spitfireLeft, 6);
+    });
+
+    it("leaves a wheel over a scrolling part inside a shadow root in the host's content to scroll it", async () => {
+      let scroller: HTMLElement | undefined;
+      const card = await openSpitfireCard({
+        renderCard: () => {
+          const host = document.createElement("div");
+          const shadow = host.attachShadow({ mode: "open" });
+          scroller = document.createElement("div");
+          scroller.style.overflowY = "auto";
+          scroller.append(document.createElement("p"));
+          shadow.append(scroller);
+          return host;
+        },
+      });
+      if (!scroller) throw new Error("The host's content was not rendered");
+      const paragraph = scroller.querySelector("p") ?? scroller;
+      // Composed, as a browser's wheel events are, so they cross out of the shadow root.
+      const wheelInShadow = (deltaY: number) => wheel(paragraph, deltaY, { composed: true });
+
+      // The Card fits, but the scroller in the shadow root has room below.
+      layOutScroll(card, { boxPx: 200, contentPx: 200, scrolledPx: 0 });
+      layOutScroll(scroller, { boxPx: 100, contentPx: 300, scrolledPx: 0 });
+      expect(wheelInShadow(100).defaultPrevented).toBe(false);
+      expect(wheelInShadow(-100).defaultPrevented).toBe(true);
+
+      // The scroller is at its bottom, but the Card around it has room below.
+      layOutScroll(card, { boxPx: 200, contentPx: 500, scrolledPx: 0 });
+      layOutScroll(scroller, { boxPx: 100, contentPx: 300, scrolledPx: 200 });
+      expect(wheelInShadow(100).defaultPrevented).toBe(false);
+      expect(leftPercent(renderedItem("spitfire"))).toBeCloseTo(spitfireLeft, 6);
+    });
+
+    it("scrolls sideways within a right-to-left Card, whose scrollLeft runs negative", async () => {
+      style.textContent = ".chronographia-card { overflow-x: auto; direction: rtl; }";
+      const card = await openSpitfireCard();
+      // 300 px of content in a 200 px box, so scrollLeft runs from 0 (at the start, on the
+      // right) down to -100 (at the end, on the left).
+      const layOutSideways = (scrolledPx: number) =>
+        Object.defineProperties(card, {
+          clientWidth: { configurable: true, value: 200 },
+          scrollWidth: { configurable: true, value: 300 },
+          scrollLeft: { configurable: true, value: scrolledPx },
+        });
+
+      layOutSideways(0);
+      // At the start, a wheel right (towards the start) has nothing to scroll; left does.
+      expect(wheel(description(card), 0, { deltaX: 50 }).defaultPrevented).toBe(true);
+      expect(wheel(description(card), 0, { deltaX: -50 }).defaultPrevented).toBe(false);
+
+      layOutSideways(-100);
+      // At the end, a wheel left has nothing to scroll; right does.
+      expect(wheel(description(card), 0, { deltaX: -50 }).defaultPrevented).toBe(true);
+      expect(wheel(description(card), 0, { deltaX: 50 }).defaultPrevented).toBe(false);
+      expect(leftPercent(renderedItem("spitfire"))).toBeCloseTo(spitfireLeft, 6);
+    });
+
+    it("keeps a wheel gesture that reaches the Card's end from scrolling the page", async () => {
+      const card = await openSpitfireCard();
+
+      expect(card.style.overscrollBehavior).toBe("contain");
+    });
+
+    it("still zooms with a wheel over the Timeline outside the open Card", async () => {
+      await openSpitfireCard();
+      const thread = container.querySelector(".chronographia-thread") ?? container;
+
+      // Zooming in around a point right of the Spitfire moves it left.
+      expect(wheel(thread, -100, { clientX: 500 }).defaultPrevented).toBe(true);
+      expect(leftPercent(renderedItem("spitfire"))).toBeLessThan(spitfireLeft - 1);
+    });
+  });
+
+  it("does not pan the Timeline on a drag inside the Card, and leaves its text selectable", async () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 730.5, 400),
+    );
+    try {
+      await mountWithItems([spitfire]);
+      click(renderedItem("spitfire"));
+      const text = openCard().querySelector(".chronographia-card-description") ?? container;
+
+      const press = pointer("pointerdown", 300);
+      text.dispatchEvent(press);
+      text.dispatchEvent(pointer("pointermove", 200));
+      text.dispatchEvent(pointer("pointerup", 200));
+
+      // Not prevented, so the browser selects the text the pointer moves across.
+      expect(press.defaultPrevented).toBe(false);
+      expect(leftPercent(renderedItem("spitfire"))).toBeCloseTo(spitfireLeft, 6);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it("removes an open Card when the Timeline is destroyed", async () => {
     await mountWithItems([spitfire]);
     click(renderedItem("spitfire"));
@@ -1550,9 +1787,9 @@ describe("Time bounds", () => {
 
   /** Turns the wheel over the Thread, as in "Zooming with the wheel": a positive deltaY zooms out. */
   function wheel(clientX: number, deltaY: number) {
-    const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY });
-    Object.defineProperty(event, "clientX", { value: clientX });
-    container.querySelector(".chronographia-thread")?.dispatchEvent(event);
+    container
+      .querySelector(".chronographia-thread")
+      ?.dispatchEvent(wheelEvent(clientX, { deltaY }));
   }
 
   it("rejects time bounds with an invalid date, or that do not start before they end", () => {
