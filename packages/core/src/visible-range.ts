@@ -1,7 +1,21 @@
+import type { TimeBoundsMs } from "./time-model.ts";
+
 /** The stretch of time the Timeline shows, in milliseconds. */
 export interface VisibleRange {
   readonly startMs: number;
   readonly durationMs: number;
+}
+
+/**
+ * `range` moved as little as it takes for it to start and end within `bounds`, which must be
+ * at least as long as it.
+ */
+export function keepWithin(range: VisibleRange, bounds: TimeBoundsMs): VisibleRange {
+  const startMs = Math.min(
+    Math.max(range.startMs, bounds.startMs),
+    bounds.endMs - range.durationMs,
+  );
+  return startMs === range.startMs ? range : { ...range, startMs };
 }
 
 /**
