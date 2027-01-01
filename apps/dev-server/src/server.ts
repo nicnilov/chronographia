@@ -4,13 +4,13 @@ import { type Item, placementTime, type ThreadWindow, type TimeRange } from "@ch
 // Relative imports use ".ts": Node runs these files directly via type stripping, with no compile step.
 import {
   type Dataset,
-  type DatasetItem,
+  type DatasetEntry,
   type DatasetRelation,
   type SampleMilestoneKind,
   sampleDataset,
 } from "./sample-dataset.ts";
 
-export type { Dataset, DatasetItem, DatasetRelation, SampleMilestoneKind };
+export type { Dataset, DatasetEntry, DatasetRelation, SampleMilestoneKind };
 
 export interface DevServerOptions {
   /**
@@ -20,7 +20,8 @@ export interface DevServerOptions {
   latencyMs?: number;
   /**
    * The Items served, in dataset order, and the Relations between them, which Lineages are worked
-   * out from. Defaults to the sample aviation dataset. It is served unchecked (ADR-0003).
+   * out from. Defaults to the sample aviation dataset. It is served unchecked (ADR-0003) and as
+   * stored: `root` is never filled in per request (ADR-0004).
    */
   dataset?: Dataset;
 }
@@ -125,9 +126,12 @@ function parseLineageQuery(searchParams: URLSearchParams): LineageQuery | Invali
   return { rootId, lineageRelationKinds };
 }
 
-/** An Item is a Lineage Root unless its data says it is only a member of another Lineage. */
-function isLineageRoot(item: DatasetItem): boolean {
-  return item.root !== false;
+/**
+ * Whether an Item is a Lineage Root, as its stored `root` says. A missing `root` is not read as
+ * true: the dataset writes it out where each Item is added (ADR-0004).
+ */
+function isLineageRoot(item: Item): boolean {
+  return item.root === true;
 }
 
 /**
@@ -140,12 +144,12 @@ function isLineageRoot(item: DatasetItem): boolean {
  * them: the traversal never goes from a Relation's `from` to its `to`.
  */
 function lineageOf(
-  itemsById: ReadonlyMap<string, DatasetItem>,
+  itemsById: ReadonlyMap<string, Item>,
   relations: readonly DatasetRelation[],
   { rootId, lineageRelationKinds }: LineageQuery,
 ): Set<string> {
   const kinds = new Set(lineageRelationKinds);
-  const membersOf = new Map<string, DatasetItem[]>();
+  const membersOf = new Map<string, Item[]>();
   for (const relation of relations) {
     const member = itemsById.get(relation.from);
     if (!kinds.has(relation.kind) || member === undefined) continue;
@@ -168,11 +172,11 @@ function lineageOf(
 }
 
 /** What `/items` answers with: the Items served, or why the request failed. */
-type ItemsResult = { readonly items: readonly DatasetItem[] } | (InvalidQuery & { status: number });
+type ItemsResult = { readonly items: readonly Item[] } | (InvalidQuery & { status: number });
 
 /**
- * The Items of a Thread: a whole Lineage, or without one every Item, narrowed to a window if
- * given. A Lineage's Root is always served, wherever it is placed.
+ * The Items of a Thread: a whole Lineage, or without one the Main View, which is every Lineage
+ * Root, narrowed to a window if given. A Lineage's Root is always served, wherever it is placed.
  */
 function threadItems(dataset: Dataset, searchParams: URLSearchParams): ItemsResult {
   const windowQuery = parseWindowQuery(searchParams);
@@ -184,8 +188,9 @@ function threadItems(dataset: Dataset, searchParams: URLSearchParams): ItemsResu
     return { status: 400, error: lineageQuery.error };
   }
 
-  let thread = dataset.items;
-  let rootItem: DatasetItem | undefined;
+  // Without a Lineage, the Thread is the Main View: each Lineage appears once, as its Root.
+  let thread = dataset.items.filter(isLineageRoot);
+  let rootItem: Item | undefined;
   if (lineageQuery !== undefined) {
     const itemsById = new Map(dataset.items.map((item) => [item.id, item]));
     rootItem = itemsById.get(lineageQuery.rootId);

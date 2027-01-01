@@ -115,7 +115,10 @@ export function createTimeline<const Kind extends string>(
   void dataSource.loadThread({ thread: { kind: "main-view" }, window: visibleRange, signal }).then(
     (response) => {
       if (signal.aborted) return;
-      thread.drawItems(response.items, range);
+      // The Main View shows each Lineage once, as its Root. The Data Source is asked for Roots
+      // only, so a member it serves anyway is left out rather than drawn beside its Root.
+      const lineageRoots = response.items.filter((item) => item.root);
+      thread.drawItems(lineageRoots, range);
       // An open Card follows its Item to the newly drawn Items, or closes if it is gone.
       card.reanchor(thread.placedItemWithId, range);
     },

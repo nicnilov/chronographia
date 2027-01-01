@@ -11,7 +11,7 @@ export interface DevServerDataSourceOptions {
    */
   readonly latency?: string | undefined;
   /**
-   * A Lineage to request instead of every Item: its Root's id and the Relation kinds the
+   * A Lineage to request instead of the Main View: its Root's id and the Relation kinds the
    * Timeline treats as Lineage Relations, as the text of the dev server's `lineage` and
    * `lineageRelation` query parameters. A stand-in until the Timeline asks for Lineage Threads
    * itself; the dev server validates it.
@@ -52,8 +52,8 @@ export function createDevServerDataSource(
   return {
     async loadThread({ signal }): Promise<ThreadWindow<SampleMilestoneKind>> {
       // The dev server answers windowed queries (see its README), but this adapter does not
-      // send the window yet, so every request gets all Items, or the whole Lineage. The /items
-      // body is exactly a ThreadWindow.
+      // send the window yet, so every request gets the whole Main View (every Lineage Root), or
+      // the whole Lineage. The /items body is exactly a ThreadWindow.
       return (await getJson(url("/items"), { signal })) as ThreadWindow<SampleMilestoneKind>;
     },
   };

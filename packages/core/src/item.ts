@@ -35,4 +35,10 @@ export interface Item<Kind extends string = string> {
   readonly description: string;
   /** At least one Milestone, each of a declared kind (ADR-0003). */
   readonly milestones: Milestones<Kind>;
+  /**
+   * `true` for a Lineage Root, which the Main View shows, and `false` for an Item that is only a
+   * member of another Lineage. Always written out, on a Root too: the Item schema has no implicit
+   * keys (ADR-0004).
+   */
+  readonly root: boolean;
 }

@@ -44,12 +44,20 @@ function settle(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-/** An Item with the given id and Milestones; its other fields are derived from the id. */
-function item(fields: { readonly id: string; readonly milestones: Milestones }): Item {
+/**
+ * An Item with the given id and Milestones; its other fields are derived from the id. It is a
+ * Lineage Root unless `root` says otherwise.
+ */
+function item(fields: {
+  readonly id: string;
+  readonly milestones: Milestones;
+  readonly root?: boolean;
+}): Item {
   return {
     title: `Title of ${fields.id}`,
     imageUrl: `https://example.test/${fields.id}.png`,
     description: `Description of ${fields.id}`,
+    root: true,
     ...fields,
   };
 }
@@ -133,6 +141,29 @@ describe("Timeline Items", () => {
     expect(request.window.start.toISOString()).toBe("1930-01-01T00:00:00.000Z");
     expect(request.window.end.toISOString()).toBe("1950-01-01T00:00:00.000Z");
     expect(request.signal.aborted).toBe(false);
+  });
+
+  it("renders only the Lineage Roots of the Main View, not members of their Lineages", async () => {
+    const fake = scriptedDataSource();
+    mount(fake.dataSource);
+
+    fake.lastRequest().respond({
+      items: [
+        spitfire,
+        item({
+          id: "spitfire-mk-ix",
+          root: false,
+          milestones: { "first-flight": { date: "1942-01-01" } },
+        }),
+        item({ id: "seafire", root: true, milestones: { "first-flight": { date: "1942-01-01" } } }),
+      ],
+    });
+    await settle();
+
+    expect(renderedItems().map((element) => element.dataset.itemId)).toEqual([
+      "spitfire",
+      "seafire",
+    ]);
   });
 
   it("renders one element per Item, positioned by its Placement Milestone", async () => {
