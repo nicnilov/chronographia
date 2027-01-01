@@ -1,6 +1,20 @@
 import type { TimeModel } from "./time-model.ts";
 import { percentAt, percentOf, type VisibleRange } from "./visible-range.ts";
 
+/**
+ * The Timeline's time axis. It sets only the positioning it needs: the axis is
+ * `position: relative`, and each tick is `position: absolute` with its `left` set. It ships no
+ * stylesheet, so the host page must place the two rows, or major and minor labels overlap:
+ *
+ * - `.chronographia-axis`: the axis; give it a height that holds both rows.
+ * - `.chronographia-axis-row-minor`, `.chronographia-axis-row-major`: the two rows.
+ * - `.chronographia-axis-tick` with `.chronographia-axis-tick-minor` or
+ *   `.chronographia-axis-tick-major`: a tick; give minor ticks `bottom` and major ticks `top`
+ *   (or the reverse), and `white-space: nowrap`.
+ * - `.chronographia-axis-label`: the label inside a tick.
+ *
+ * See the README's "Styling the axis" for an example.
+ */
 export interface Axis {
   readonly element: HTMLElement;
   /**
@@ -12,7 +26,8 @@ export interface Axis {
 
 /**
  * How wide a label's characters are taken to be, in em. Labels are mostly digits, which are
- * about 0.5 to 0.6 em wide in common fonts; measuring them would force a layout on every frame.
+ * about 0.5 to 0.6 em wide in common fonts. Estimating from the character count lets each
+ * candidate step be tried without creating and measuring its labels' text.
  */
 const characterWidthEm = 0.6;
 /** The least space between one label's end and the next label's start, in em. */
@@ -93,7 +108,8 @@ export function createAxis(timeModel: TimeModel): Axis {
       const { minor, major } = timeModel.ticksWithin(
         startMs,
         startMs + durationMs,
-        (spacingMs, longestLabel) => spacingMs * pxPerMs >= longestLabel * characterPx + gapPx,
+        (spacingMs, longestLabelChars) =>
+          spacingMs * pxPerMs >= longestLabelChars * characterPx + gapPx,
       );
 
       minorRow.show(minor.map(({ timeMs, label }) => ({ label, left: percentAt(range, timeMs) })));

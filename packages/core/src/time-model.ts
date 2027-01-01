@@ -1,4 +1,5 @@
-import { calendarTicks, startOfDay } from "./calendar-ticks.ts";
+import { startOfDay } from "./calendar.ts";
+import { calendarTicks } from "./calendar-ticks.ts";
 import type { HistoricalDate } from "./item.ts";
 
 /** A labelled mark on the axis, at a point in time. */
@@ -24,10 +25,10 @@ export interface AxisTicks {
 }
 
 /**
- * Whether labels up to `longestLabel` characters long stay readable on ticks that are at
+ * Whether labels up to `longestLabelChars` characters long stay readable on ticks that are at
  * least `spacingMs` apart. The axis answers it, as only the axis knows its width and font.
  */
-export type LabelsFit = (spacingMs: number, longestLabel: number) => boolean;
+export type LabelsFit = (spacingMs: number, longestLabelChars: number) => boolean;
 
 /**
  * How the Timeline reads dates and divides time into units. Items, layout and the visible
@@ -75,7 +76,5 @@ export const calendarTimeModel: TimeModel = {
     const timeMs = instant.getTime();
     return Number.isFinite(timeMs) ? timeMs : undefined;
   },
-  ticksWithin(startMs, endMs, labelsFit) {
-    return calendarTicks(startMs, endMs, labelsFit);
-  },
+  ticksWithin: calendarTicks,
 };

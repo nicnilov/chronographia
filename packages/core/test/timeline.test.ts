@@ -436,7 +436,7 @@ describe("Timeline axis", () => {
     expect(leftPercent(ticks("major")[0])).toBeLessThan(0);
   });
 
-  it("labels hours within a day, below the zoom bounds' finest days", () => {
+  it("labels hours within a day, when the zoom bounds are overridden to allow an hour", () => {
     layOut();
     mount(scriptedDataSource().dataSource, {
       visibleRange: years("1955-02-14", "1955-02-15"),

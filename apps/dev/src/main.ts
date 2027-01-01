@@ -57,7 +57,7 @@ createTimeline({
     start: new Date("1930-01-01T00:00:00Z"),
     end: new Date("1975-01-01T00:00:00Z"),
   },
-  // From ten days to five centuries across, so the axis can be seen marking days, months,
+  // From ten days to two millennia across, so the axis can be seen marking days, months,
   // years, decades and centuries.
-  zoomBounds: { minDurationMs: 10 * day, maxDurationMs: 500 * year },
+  zoomBounds: { minDurationMs: 10 * day, maxDurationMs: 2000 * year },
 });

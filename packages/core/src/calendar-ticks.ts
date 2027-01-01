@@ -12,16 +12,8 @@
  *   a row of months), with no major row once the minor labels are whole years.
  * The code is our own; none of vis-timeline's is copied.
  */
+import { startOfDay } from "./calendar.ts";
 import type { AxisTick, AxisTicks, LabelsFit } from "./time-model.ts";
-
-/** The time at which a calendar day begins (UTC), in milliseconds. */
-export function startOfDay(year: number, monthIndex: number, day: number): number {
-  const date = new Date(0);
-  // setUTCFullYear, unlike Date.UTC and the Date constructor, does not map years 0–99 onto
-  // 1900–1999.
-  date.setUTCFullYear(year, monthIndex, day);
-  return date.getTime();
-}
 
 const secondMs = 1000;
 const minuteMs = 60 * secondMs;
@@ -77,12 +69,16 @@ function clockLabel(timeMs: number, withSeconds: boolean): string {
   return withSeconds ? `${hoursMinutes}:${twoDigits(date.getUTCSeconds())}` : hoursMinutes;
 }
 
-/** The larger unit that major ticks mark, for steps finer than a year. */
-interface MajorUnit {
+/**
+ * Time divided into consecutive units: years, quarters, 5-day stretches of a month, 2-hour
+ * stretches of a day and so on. Minor ticks mark the start of each unit of a step; major ticks
+ * the start of each larger unit.
+ */
+interface Unit {
   /** The least time between the starts of two consecutive units. */
   readonly minSpacingMs: number;
   /** The longest label, in characters, given how long the stretch's year labels are. */
-  longestLabel(yearLength: number): number;
+  longestLabelChars(yearLabelChars: number): number;
   /** When the unit containing `timeMs` starts. */
   startOf(timeMs: number): number;
   /** When the unit after the one starting at `unitStartMs` starts. */
@@ -90,160 +86,131 @@ interface MajorUnit {
   label(unitStartMs: number): string;
 }
 
-const yearUnit: MajorUnit = {
-  minSpacingMs: 365 * dayMs,
-  longestLabel: (yearLength) => yearLength,
-  startOf: (timeMs) => startOfDay(calendarDateAt(timeMs).year, 0, 1),
-  next: (unitStartMs) => startOfDay(calendarDateAt(unitStartMs).year + 1, 0, 1),
-  label: (unitStartMs) => String(calendarDateAt(unitStartMs).year),
-};
+/** One rung of the ladder of steps, with the larger unit its major ticks mark, if any. */
+interface Step extends Unit {
+  readonly major?: Unit;
+}
 
-const monthUnit: MajorUnit = {
-  minSpacingMs: 28 * dayMs,
-  // "Feb 1955"
-  longestLabel: (yearLength) => 4 + yearLength,
-  startOf(timeMs) {
-    const { year, monthIndex } = calendarDateAt(timeMs);
-    return startOfDay(year, monthIndex, 1);
-  },
-  next(unitStartMs) {
-    const { year, monthIndex } = calendarDateAt(unitStartMs);
-    return startOfDay(year, monthIndex + 1, 1);
-  },
-  label(unitStartMs) {
-    const { year, monthIndex } = calendarDateAt(unitStartMs);
-    return `${monthNames[monthIndex]} ${year}`;
-  },
-};
+/** Every `years` years from year 0: centuries for 100, decades for 10. */
+function yearUnit(years: number): Unit {
+  const startOfYear = (year: number) => startOfDay(year, 0, 1);
+  return {
+    minSpacingMs: years * 365 * dayMs,
+    longestLabelChars: (yearLabelChars) => yearLabelChars,
+    startOf: (timeMs) => startOfYear(Math.floor(calendarDateAt(timeMs).year / years) * years),
+    next: (unitStartMs) => startOfYear(calendarDateAt(unitStartMs).year + years),
+    label: (unitStartMs) => String(calendarDateAt(unitStartMs).year),
+  };
+}
+
+/** The steps in months that divide a year. */
+type MonthsInStep = 1 | 2 | 3 | 6;
+
+/** The least number of days in that many consecutive months. */
+const minDaysInMonths: Readonly<Record<MonthsInStep, number>> = { 1: 28, 2: 59, 3: 89, 6: 181 };
+
+/** Every `months` months from January: January, April, July and October for 3. */
+function monthUnit(
+  months: MonthsInStep,
+  longestLabelChars: (yearLabelChars: number) => number,
+  label: (unitStartMs: number) => string,
+): Unit {
+  return {
+    minSpacingMs: minDaysInMonths[months] * dayMs,
+    longestLabelChars,
+    startOf(timeMs) {
+      const { year, monthIndex } = calendarDateAt(timeMs);
+      return startOfDay(year, Math.floor(monthIndex / months) * months, 1);
+    },
+    next(unitStartMs) {
+      const { year, monthIndex } = calendarDateAt(unitStartMs);
+      // startOfDay rolls a month index past 11 over into the next year.
+      return startOfDay(year, monthIndex + months, 1);
+    },
+    label,
+  };
+}
 
 /** Days, seconds and the like, which are all the same length in UTC. */
 function fixedUnit(
   lengthMs: number,
-  longestLabel: (yearLength: number) => number,
+  longestLabelChars: (yearLabelChars: number) => number,
   label: (unitStartMs: number) => string,
-): MajorUnit {
+): Unit {
   return {
     minSpacingMs: lengthMs,
-    longestLabel,
+    longestLabelChars,
     startOf: (timeMs) => Math.floor(timeMs / lengthMs) * lengthMs,
     next: (unitStartMs) => unitStartMs + lengthMs,
     label,
   };
 }
 
+const years = yearUnit(1);
+// "Feb 1955"
+const months = monthUnit(
+  1,
+  (yearLabelChars) => 4 + yearLabelChars,
+  (unitStartMs) => {
+    const { year, monthIndex } = calendarDateAt(unitStartMs);
+    return `${monthNames[monthIndex]} ${year}`;
+  },
+);
 // "14 Feb 1955"
-const dayUnit = fixedUnit(dayMs, (yearLength) => 7 + yearLength, dayLabel);
+const days = fixedUnit(dayMs, (yearLabelChars) => 7 + yearLabelChars, dayLabel);
 // "14 Feb 1955 08:30:05"
-const secondUnit = fixedUnit(
+const seconds = fixedUnit(
   secondMs,
-  (yearLength) => 16 + yearLength,
+  (yearLabelChars) => 16 + yearLabelChars,
   (unitStartMs) => `${dayLabel(unitStartMs)} ${clockLabel(unitStartMs, true)}`,
 );
-
-/** One rung of the ladder of steps. */
-interface Step {
-  /** The least time between two consecutive minor ticks. */
-  readonly minSpacingMs: number;
-  /** The longest minor label, in characters, given how long the stretch's year labels are. */
-  longestLabel(yearLength: number): number;
-  minorTicks(startMs: number, endMs: number): AxisTick[];
-  readonly major?: MajorUnit;
-}
 
 /** A step of a whole number of milliseconds that divides a day, so ticks align with days. */
 function fixedStep(
   stepMs: number,
-  labelLength: number,
+  labelChars: number,
   label: (timeMs: number) => string,
-  major: MajorUnit,
+  major: Unit,
 ): Step {
-  return {
-    minSpacingMs: stepMs,
-    longestLabel: () => labelLength,
-    minorTicks(startMs, endMs) {
-      const ticks: AxisTick[] = [];
-      for (let timeMs = Math.ceil(startMs / stepMs) * stepMs; timeMs <= endMs; timeMs += stepMs)
-        ticks.push({ timeMs, label: label(timeMs) });
-      return ticks;
-    },
-    major,
-  };
+  return { ...fixedUnit(stepMs, () => labelChars, label), major };
 }
 
-/** Marks days 1, 1 + days, 1 + 2 × days and so on in every month. */
-function dayStep(days: number): Step {
+/** Marks days 1, 1 + `daysInStep`, 1 + 2 × `daysInStep` and so on in every month. */
+function dayStep(daysInStep: number): Step {
+  // A month's last tick is left out when the next month starts fewer than `daysInStep` days
+  // after it, so ticks are never closer than that.
+  const lastMarkedDay = (year: number, monthIndex: number) =>
+    1 + Math.floor((daysInMonth(year, monthIndex) - daysInStep) / daysInStep) * daysInStep;
   return {
-    // A month's last tick is left out when the next month starts fewer than `days` days
-    // after it, so ticks are never closer than that.
-    minSpacingMs: days * dayMs,
+    minSpacingMs: daysInStep * dayMs,
     // "14"
-    longestLabel: () => 2,
-    minorTicks(startMs, endMs) {
-      const ticks: AxisTick[] = [];
-      let { year, monthIndex } = calendarDateAt(startMs);
-      while (startOfDay(year, monthIndex, 1) <= endMs) {
-        const monthDays = daysInMonth(year, monthIndex);
-        for (let day = 1; day + days - 1 <= monthDays; day += days) {
-          const timeMs = startOfDay(year, monthIndex, day);
-          if (timeMs > endMs) break;
-          if (timeMs >= startMs) ticks.push({ timeMs, label: String(day) });
-        }
-        // startOfDay rolls month 12 over into January of the next year.
-        ({ year, monthIndex } = calendarDateAt(startOfDay(year, monthIndex + 1, 1)));
-      }
-      return ticks;
+    longestLabelChars: () => 2,
+    startOf(timeMs) {
+      const { year, monthIndex, day } = calendarDateAt(timeMs);
+      const markedDay = 1 + Math.floor((day - 1) / daysInStep) * daysInStep;
+      return startOfDay(year, monthIndex, Math.min(markedDay, lastMarkedDay(year, monthIndex)));
     },
-    major: monthUnit,
+    next(unitStartMs) {
+      const { year, monthIndex, day } = calendarDateAt(unitStartMs);
+      return day + daysInStep <= lastMarkedDay(year, monthIndex)
+        ? startOfDay(year, monthIndex, day + daysInStep)
+        : startOfDay(year, monthIndex + 1, 1);
+    },
+    label: (unitStartMs) => String(calendarDateAt(unitStartMs).day),
+    major: months,
   };
 }
 
-/** The least number of days in `months` consecutive months, for the steps that divide 12. */
-const minDaysInMonths: Readonly<Record<number, number>> = { 1: 28, 2: 59, 3: 89, 6: 181 };
-
-/** Marks every month whose index is a multiple of `months`: January, April, July... for 3. */
-function monthStep(months: number): Step {
+/** Marks every month whose index is a multiple of `monthsInStep`: January, April, July... for 3. */
+function monthStep(monthsInStep: MonthsInStep): Step {
   return {
-    minSpacingMs: (minDaysInMonths[months] ?? 28 * months) * dayMs,
     // "Feb"
-    longestLabel: () => 3,
-    minorTicks(startMs, endMs) {
-      const ticks: AxisTick[] = [];
-      const start = calendarDateAt(startMs);
-      let year = start.year;
-      let monthIndex = Math.floor(start.monthIndex / months) * months;
-      for (;;) {
-        const timeMs = startOfDay(year, monthIndex, 1);
-        if (timeMs > endMs) break;
-        if (timeMs >= startMs) ticks.push({ timeMs, label: monthNames[monthIndex] ?? "" });
-        monthIndex += months;
-        if (monthIndex >= 12) {
-          monthIndex -= 12;
-          year += 1;
-        }
-      }
-      return ticks;
-    },
-    major: yearUnit,
-  };
-}
-
-/** Marks every year that is a multiple of `years`: centuries for 100, decades for 10. */
-function yearStep(years: number): Step {
-  return {
-    minSpacingMs: years * 365 * dayMs,
-    longestLabel: (yearLength) => yearLength,
-    minorTicks(startMs, endMs) {
-      const ticks: AxisTick[] = [];
-      for (
-        let year = Math.floor(calendarDateAt(startMs).year / years) * years;
-        startOfDay(year, 0, 1) <= endMs;
-        year += years
-      ) {
-        const timeMs = startOfDay(year, 0, 1);
-        if (timeMs >= startMs) ticks.push({ timeMs, label: String(year) });
-      }
-      return ticks;
-    },
+    ...monthUnit(
+      monthsInStep,
+      () => 3,
+      (unitStartMs) => monthNames[calendarDateAt(unitStartMs).monthIndex] ?? "",
+    ),
+    major: years,
   };
 }
 
@@ -255,32 +222,34 @@ const minuteLabel = (timeMs: number) => clockLabel(timeMs, false);
 /** The steps finer than a year, from the finest. */
 const stepsFinerThanAYear: readonly Step[] = [
   // ".250"
-  ...[1, 2, 5, 10, 20, 50, 100, 200, 500].map((ms) =>
-    fixedStep(ms, 4, millisecondLabel, secondUnit),
-  ),
+  ...[1, 2, 5, 10, 20, 50, 100, 200, 500].map((ms) => fixedStep(ms, 4, millisecondLabel, seconds)),
   // "08:30:05"
-  ...[1, 2, 5, 10, 15, 30].map((s) => fixedStep(s * secondMs, 8, secondLabel, dayUnit)),
+  ...[1, 2, 5, 10, 15, 30].map((s) => fixedStep(s * secondMs, 8, secondLabel, days)),
   // "08:30"
-  ...[1, 2, 5, 10, 15, 30].map((m) => fixedStep(m * minuteMs, 5, minuteLabel, dayUnit)),
-  ...[1, 2, 3, 6, 12].map((h) => fixedStep(h * hourMs, 5, minuteLabel, dayUnit)),
+  ...[1, 2, 5, 10, 15, 30].map((m) => fixedStep(m * minuteMs, 5, minuteLabel, days)),
+  ...[1, 2, 3, 6, 12].map((h) => fixedStep(h * hourMs, 5, minuteLabel, days)),
   ...[1, 2, 5, 10].map(dayStep),
-  ...[1, 2, 3, 6].map(monthStep),
+  ...([1, 2, 3, 6] as const).map(monthStep),
 ];
 
 /**
- * Past this, no year step is tried: it is far beyond any range JS Date can hold (about 275,000
- * years either side of 1970).
+ * The longest year step tried. Its ticks, at multiples of it, still fall within the years JS
+ * Date can hold (about 275,000 either side of 1970); longer steps would have next to none.
  */
-const largestYearStep = 1e7;
+const largestYearStep = 100_000;
 
 /** Every step from the finest: those finer than a year, then 1, 2, 5, 10, 20, 50... years. */
 function* steps(): Generator<Step> {
   yield* stepsFinerThanAYear;
   for (let scale = 1; scale <= largestYearStep; scale *= 10)
-    for (const multiple of [1, 2, 5]) yield yearStep(multiple * scale);
+    for (const multiple of [1, 2, 5]) {
+      if (multiple * scale > largestYearStep) return;
+      yield yearUnit(multiple * scale);
+    }
 }
 
-function majorTicks(unit: MajorUnit, startMs: number, endMs: number): AxisTick[] {
+/** The start of every unit from the one `startMs` falls in to the last that starts by `endMs`. */
+function unitStarts(unit: Unit, startMs: number, endMs: number): AxisTick[] {
   const ticks: AxisTick[] = [];
   for (let timeMs = unit.startOf(startMs); timeMs <= endMs; timeMs = unit.next(timeMs))
     ticks.push({ timeMs, label: unit.label(timeMs) });
@@ -289,17 +258,17 @@ function majorTicks(unit: MajorUnit, startMs: number, endMs: number): AxisTick[]
 
 /** The calendar Time Model's axis ticks from `startMs` to `endMs`. */
 export function calendarTicks(startMs: number, endMs: number, labelsFit: LabelsFit): AxisTicks {
-  const yearLength = Math.max(
+  const yearLabelChars = Math.max(
     String(calendarDateAt(startMs).year).length,
     String(calendarDateAt(endMs).year).length,
   );
+  const fits = (unit: Unit) => labelsFit(unit.minSpacingMs, unit.longestLabelChars(yearLabelChars));
   for (const step of steps()) {
-    if (!labelsFit(step.minSpacingMs, step.longestLabel(yearLength))) continue;
     const { major } = step;
-    if (major && !labelsFit(major.minSpacingMs, major.longestLabel(yearLength))) continue;
+    if (!fits(step) || (major && !fits(major))) continue;
     return {
-      minor: step.minorTicks(startMs, endMs),
-      major: major ? majorTicks(major, startMs, endMs) : [],
+      minor: unitStarts(step, startMs, endMs).filter(({ timeMs }) => timeMs >= startMs),
+      major: major ? unitStarts(major, startMs, endMs) : [],
     };
   }
   return { minor: [], major: [] };
