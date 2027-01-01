@@ -1,13 +1,9 @@
+import type { TimeBoundsMs } from "./time-model.ts";
+
 /** The stretch of time the Timeline shows, in milliseconds. */
 export interface VisibleRange {
   readonly startMs: number;
   readonly durationMs: number;
-}
-
-/** A stretch of time the visible range is kept within, in milliseconds. */
-export interface TimeBoundsMs {
-  readonly startMs: number;
-  readonly endMs: number;
 }
 
 /**

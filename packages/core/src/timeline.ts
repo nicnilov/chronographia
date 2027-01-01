@@ -3,13 +3,8 @@ import { createCardPopup } from "./card.ts";
 import type { DataSource, TimeRange } from "./data-source.ts";
 import { clickWithoutDragging, panByDragging, zoomByWheel } from "./interaction.ts";
 import { createThreadBand } from "./placement.ts";
-import { calendarTimeModel, type TimeModel } from "./time-model.ts";
-import {
-  keepWithin,
-  type TimeBoundsMs,
-  type VisibleRange,
-  type ZoomBounds,
-} from "./visible-range.ts";
+import { calendarTimeModel, type TimeBoundsMs, type TimeModel } from "./time-model.ts";
+import { keepWithin, type VisibleRange, type ZoomBounds } from "./visible-range.ts";
 
 /**
  * How a Timeline is set up. `Kind` is the union of the Milestone kinds it declares, inferred from
@@ -54,21 +49,34 @@ export interface Timeline {
   destroy(): void;
 }
 
-/** The host's time bounds in the Time Model's milliseconds, checked. */
-function readTimeBounds(timeBounds: TimeRange, timeModel: TimeModel): TimeBoundsMs {
-  const startMs = timeModel.timeOfInstant(timeBounds.start);
-  const endMs = timeModel.timeOfInstant(timeBounds.end);
+/** The option named `name`, a TimeRange, in the Time Model's milliseconds, checked. */
+function readTimeRange(range: TimeRange, name: string, timeModel: TimeModel): TimeBoundsMs {
+  const startMs = timeModel.timeOfInstant(range.start);
+  const endMs = timeModel.timeOfInstant(range.end);
   if (startMs === undefined || endMs === undefined) {
-    throw new RangeError("createTimeline: timeBounds start and end must be valid dates");
+    throw new RangeError(`createTimeline: ${name} start and end must be valid dates`);
   }
   if (endMs <= startMs) {
-    throw new RangeError("createTimeline: timeBounds must start before it ends");
-  }
-  const supported = timeModel.supportedRange;
-  if (startMs < supported.startMs || endMs > supported.endMs) {
-    throw new RangeError("createTimeline: timeBounds must lie within the supported time range");
+    throw new RangeError(`createTimeline: ${name} must start before it ends`);
   }
   return { startMs, endMs };
+}
+
+/**
+ * The time bounds the visible range is kept within, with the name error messages give them: the
+ * host's `timeBounds`, checked, or else the Time Model's supported time range.
+ */
+function resolveTimeBounds(
+  timeBounds: TimeRange | undefined,
+  timeModel: TimeModel,
+): { readonly bounds: TimeBoundsMs; readonly name: string } {
+  const supported = timeModel.supportedRange;
+  if (!timeBounds) return { bounds: supported, name: "the supported time range" };
+  const bounds = readTimeRange(timeBounds, "timeBounds", timeModel);
+  if (bounds.startMs < supported.startMs || bounds.endMs > supported.endMs) {
+    throw new RangeError("createTimeline: timeBounds must lie within the supported time range");
+  }
+  return { bounds, name: "timeBounds" };
 }
 
 export function createTimeline<const Kind extends string>(
@@ -77,17 +85,15 @@ export function createTimeline<const Kind extends string>(
   const { dataSource, milestoneKinds, visibleRange, zoomBounds } = options;
   // The calendar model is the only Time Model so far.
   const timeModel = calendarTimeModel;
-  const timeBounds = options.timeBounds
-    ? readTimeBounds(options.timeBounds, timeModel)
-    : timeModel.supportedRange;
-  const initialStartMs = timeModel.timeOfInstant(visibleRange.start);
-  const initialEndMs = timeModel.timeOfInstant(visibleRange.end);
-  if (initialStartMs === undefined || initialEndMs === undefined) {
-    throw new RangeError("createTimeline: visibleRange start and end must be valid dates");
-  }
-  if (initialEndMs <= initialStartMs) {
-    throw new RangeError("createTimeline: visibleRange must start before it ends");
-  }
+  const { bounds: timeBounds, name: timeBoundsName } = resolveTimeBounds(
+    options.timeBounds,
+    timeModel,
+  );
+  const { startMs: initialStartMs, endMs: initialEndMs } = readTimeRange(
+    visibleRange,
+    "visibleRange",
+    timeModel,
+  );
   const { minDurationMs, maxDurationMs } = zoomBounds;
   if (!(minDurationMs > 0 && Number.isFinite(maxDurationMs) && minDurationMs <= maxDurationMs)) {
     throw new RangeError(
@@ -99,11 +105,7 @@ export function createTimeline<const Kind extends string>(
     throw new RangeError("createTimeline: visibleRange must last within zoomBounds");
   }
   if (initialStartMs < timeBounds.startMs || initialEndMs > timeBounds.endMs) {
-    throw new RangeError(
-      options.timeBounds
-        ? "createTimeline: visibleRange must lie within timeBounds"
-        : "createTimeline: visibleRange must lie within the supported time range",
-    );
+    throw new RangeError(`createTimeline: visibleRange must lie within ${timeBoundsName}`);
   }
   // Panning moves the visible range and zooming changes its duration.
   let range: VisibleRange = { startMs: initialStartMs, durationMs: initialDurationMs };

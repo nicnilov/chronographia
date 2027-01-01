@@ -1,7 +1,15 @@
 import { startOfDay } from "./calendar.ts";
 import { calendarTicks } from "./calendar-ticks.ts";
 import type { HistoricalDate } from "./item.ts";
-import type { TimeBoundsMs } from "./visible-range.ts";
+
+/**
+ * A stretch of time the visible range is kept within, from its start to its end, in the calendar
+ * Time Model's milliseconds (as JS Date counts them), the only Time Model so far.
+ */
+export interface TimeBoundsMs {
+  readonly startMs: number;
+  readonly endMs: number;
+}
 
 /** A labelled mark on the axis, at a point in time. */
 export interface AxisTick {

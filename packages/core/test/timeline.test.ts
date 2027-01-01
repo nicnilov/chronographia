@@ -601,6 +601,7 @@ describe("Timeline axis", () => {
     const root = container.querySelector(".chronographia-timeline");
     root?.dispatchEvent(pointer("pointerdown", from));
     root?.dispatchEvent(pointer("pointermove", to));
+    root?.dispatchEvent(pointer("pointerup", to));
   }
 
   it("labels the years in a range that starts at the earliest supported moment", () => {
@@ -1430,12 +1431,16 @@ describe("Time bounds", () => {
     vi.restoreAllMocks();
   });
 
-  // 1930-01-01 to 1960-01-01: the default visible range starts at its start, and 1940-01-01 to
-  // 1960-01-01, at its end, lasts the same 7305 days (1940 is 3652 days after 1930).
+  // 1930-01-01 to 1960-01-01, 10957 days: the default visible range starts at its start, and
+  // 1940-01-01 to 1960-01-01, at its end, lasts the same 7305 days (1940 is 3652 days after 1930).
   const timeBounds = {
     start: new Date("1930-01-01T00:00:00Z"),
     end: new Date("1960-01-01T00:00:00Z"),
   };
+
+  // The supported time range: the whole calendar years JS Date can hold.
+  const earliestSupported = new Date("-271820-01-01T00:00:00Z");
+  const latestSupported = new Date("+275760-01-01T00:00:00Z");
 
   async function mountWithSpitfire(options: Parameters<typeof mount>[1] = {}) {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
@@ -1448,6 +1453,7 @@ describe("Time bounds", () => {
     return fake;
   }
 
+  /** Drags across the Thread from one horizontal position to others, then lets go. */
   function drag(...clientXs: number[]) {
     const [from, ...to] = clientXs;
     if (from === undefined) throw new Error("drag needs a starting position");
@@ -1458,15 +1464,23 @@ describe("Time bounds", () => {
     thread.dispatchEvent(pointer("pointerup", to.at(-1) ?? from));
   }
 
+  /** Turns the wheel over the Thread, as in "Zooming with the wheel": a positive deltaY zooms out. */
+  function wheel(clientX: number, deltaY: number) {
+    const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY });
+    Object.defineProperty(event, "clientX", { value: clientX });
+    container.querySelector(".chronographia-thread")?.dispatchEvent(event);
+  }
+
   it("rejects time bounds with an invalid date, or that do not start before they end", () => {
-    const at = new Date("1930-01-01T00:00:00Z");
     expect(() =>
       mount(scriptedDataSource().dataSource, {
         timeBounds: { start: new Date("not a date"), end: timeBounds.end },
       }),
     ).toThrow(/timeBounds.*valid dates/);
     expect(() =>
-      mount(scriptedDataSource().dataSource, { timeBounds: { start: at, end: at } }),
+      mount(scriptedDataSource().dataSource, {
+        timeBounds: { start: timeBounds.start, end: timeBounds.start },
+      }),
     ).toThrow(/timeBounds.*start.*before.*end/);
   });
 
@@ -1483,10 +1497,7 @@ describe("Time bounds", () => {
   });
 
   it("accepts time bounds that are the whole supported time range", () => {
-    const supported = {
-      start: new Date("-271820-01-01T00:00:00Z"),
-      end: new Date("+275760-01-01T00:00:00Z"),
-    };
+    const supported = { start: earliestSupported, end: latestSupported };
     expect(() => mount(scriptedDataSource().dataSource, { timeBounds: supported })).not.toThrow();
   });
 
@@ -1526,14 +1537,39 @@ describe("Time bounds", () => {
     expect(leftPercent(renderedItems()[0])).toBeCloseTo((2255 / 7305) * 100, 6);
   });
 
-  /** Turns the wheel over the Thread, as in "Zooming with the wheel": a positive deltaY zooms out. */
-  function wheel(clientX: number, deltaY: number) {
-    const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY });
-    Object.defineProperty(event, "clientX", { value: clientX });
-    container.querySelector(".chronographia-thread")?.dispatchEvent(event);
-  }
+  it("lands exactly on the start of the time bounds when a drag from inside pushes past it", async () => {
+    // 1931-01-01 to 1951-01-01 lasts 7305 days and starts 365 days into the bounds.
+    await mountWithSpitfire({
+      visibleRange: {
+        start: new Date("1931-01-01T00:00:00Z"),
+        end: new Date("1951-01-01T00:00:00Z"),
+      },
+    });
 
-  it("shifts the visible range to stay within the time bounds when zooming out near an edge", async () => {
+    // Dragging right by 100 px would pan 1000 days earlier, 635 days before the bounds start;
+    // the range starts at 1930 instead, where the Spitfire is 2255 days in.
+    drag(100, 150, 200);
+
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo((2255 / 7305) * 100, 6);
+  });
+
+  it("lands exactly on the end of the time bounds when a drag from inside pushes past it", async () => {
+    // 1934-01-01 to 1959-01-01 lasts 9131 days, so one pixel is 12.5 days.
+    await mountWithSpitfire({
+      visibleRange: {
+        start: new Date("1934-01-01T00:00:00Z"),
+        end: new Date("1959-01-01T00:00:00Z"),
+      },
+    });
+
+    // Dragging left by 100 px would pan 1250 days later, past the bounds' 1960 end; the range
+    // ends at 1960 instead, so it starts 10957 - 9131 = 1826 days after 1930 (1935-01-01).
+    drag(400, 350, 300);
+
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo(((2255 - 1826) / 9131) * 100, 6);
+  });
+
+  it("shifts the visible range to stay within the time bounds when zooming out near the start", async () => {
     await mountWithSpitfire();
 
     // Zooming out by 1.25 around the middle would start the range before 1930; it starts at
@@ -1541,6 +1577,18 @@ describe("Time bounds", () => {
     wheel(widthPx / 2, 100);
 
     expect(leftPercent(renderedItems()[0])).toBeCloseTo((2255 / 9131.25) * 100, 6);
+  });
+
+  it("shifts the visible range to end at the time bounds when zooming out near the end", async () => {
+    await mountWithSpitfire({
+      visibleRange: { start: new Date("1940-01-01T00:00:00Z"), end: timeBounds.end },
+    });
+
+    // Zooming out by 1.25 around the middle would end the range after 1960; it ends at 1960
+    // instead, lasting 9131.25 days, so it starts 10957 - 9131.25 = 1825.75 days after 1930.
+    wheel(widthPx / 2, 100);
+
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo(((2255 - 1825.75) / 9131.25) * 100, 6);
   });
 
   it("stops zooming out once the visible range fills the time bounds", async () => {
@@ -1554,5 +1602,19 @@ describe("Time bounds", () => {
     wheel(100, 100);
 
     expect(leftPercent(renderedItems()[0])).toBeCloseTo((2255 / 10957) * 100, 6);
+  });
+
+  it("neither pans nor zooms out when mounted with a visible range that fills the time bounds", async () => {
+    await mountWithSpitfire({ visibleRange: timeBounds });
+    const filled = (2255 / 10957) * 100;
+
+    drag(100, 200);
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo(filled, 6);
+
+    drag(300, 200);
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo(filled, 6);
+
+    wheel(100, 100);
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo(filled, 6);
   });
 });
