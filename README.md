@@ -73,15 +73,19 @@ Nor is an Item drawn whose Placement Milestone has a date that can't be read: th
 
 ## Stacking Items
 
-Items whose boxes would overlap across are stacked in Tiers, so none hides another. The Timeline measures each Item's box as drawn, with `getBoundingClientRect`, and works out how long a stretch of time it covers at the current zoom. Taking the Items in time order, it puts each in the first Tier, from the top, where its box overlaps no other, and sets its `top` so each Tier sits below the one above, as tall as its tallest box. Relations play no part.
+Items whose boxes would overlap across are stacked in Tiers, so none hides another. The Timeline measures each Item's box as drawn, with `getBoundingClientRect`, and works out how long a stretch of time it covers at the current zoom. Taking the Items in time order, it puts each in the first Tier, from the top, where its box overlaps no other, and sets its `top` so each Tier sits below the one above, as tall as its tallest box. Relations play no part. Tiers do not read in time order from the top: an Item goes in the first Tier with room for it, so an earlier Item can end up in a lower Tier than later ones.
 
 Stacking is worked out again when a zoom or a resize changes the scale, but not when the Timeline pans, so panning never moves an Item to another Tier. Give Items a fixed width, as the dev page does: an Item that sizes to its content can shrink near the Timeline's right edge. To keep a gap between Items, use padding or a transparent border, which count in the box, rather than a margin, which does not.
 
-The Thread does not grow to hold its Tiers. Size it in CSS: Tiers past its height are cut off, and the Items in them hidden, until Clusters gather crowded Items (#1, a later change).
+A Thread grows to hold its Tiers: each time the Items are stacked, the Timeline sets the Thread's `height` to the Tiers' total height. Host CSS can still give `.chronographia-thread` a `min-height`.
+
+The Timeline keeps the height of the element it mounts into: it sets `height: 100%` on `.chronographia-timeline`, so give the container a height, as the dev page does. When the Threads are taller than that, the Timeline scrolls vertically, with the axis pinned at the top; a single Thread never scrolls on its own. Give the axis a background, or Items scrolled beneath it show through. The wheel still zooms, so the viewer scrolls by dragging: the horizontal part of a drag pans time, and the vertical part scrolls the Threads. The scrollbar works too, though on systems that hide scrollbars until the content scrolls, it shows only if the host styles it, as the dev page does with `::-webkit-scrollbar`. A container with no set height lets the Timeline grow to its Threads, with no scrolling.
+
+An open Card is placed in the scrolled content, so it scrolls along with its Item.
 
 ## Styling the axis
 
-The axis marks time in two rows: minor ticks at every step (days, months, years...) and major ticks naming the larger unit they fall in (the month above a row of days, the year above a row of months). `@chronographia/core` ships no stylesheet. It sets only what positioning needs, `position: relative` on the axis and `position: absolute` with a `left` on each tick, and leaves everything else to the host page. Without host CSS the two rows sit on top of each other and their labels overlap, so give the axis a height and put one row at the top and the other at the bottom:
+The axis marks time in two rows: minor ticks at every step (days, months, years...) and major ticks naming the larger unit they fall in (the month above a row of days, the year above a row of months). `@chronographia/core` ships no stylesheet. It sets only what positioning needs, `position: sticky` at the top on the axis, so it stays in view while the Threads scroll vertically, and `position: absolute` with a `left` on each tick, and leaves everything else to the host page. Without host CSS the two rows sit on top of each other and their labels overlap, so give the axis a height and a background, and put one row at the top and the other at the bottom:
 
 | Class | Element |
 | --- | --- |
@@ -91,7 +95,7 @@ The axis marks time in two rows: minor ticks at every step (days, months, years.
 | `chronographia-axis-label` | The label inside a tick |
 
 ```css
-.chronographia-axis { height: 2.6rem; font-size: 0.7rem; }
+.chronographia-axis { height: 2.6rem; font-size: 0.7rem; background: #fff; }
 .chronographia-axis-tick { white-space: nowrap; padding-left: 2px; }
 .chronographia-axis-tick-minor { bottom: 0; height: 1.2rem; border-left: 1px solid #bbb; }
 .chronographia-axis-tick-major { top: 0; height: 1.4rem; border-left: 1px solid #555; font-weight: 600; }

@@ -1,7 +1,12 @@
 import { createAxis } from "./axis.ts";
 import { createCardPopup } from "./card.ts";
 import type { DataSource, TimeRange } from "./data-source.ts";
-import { clickWithoutDragging, panByDragging, zoomByWheel } from "./interaction.ts";
+import {
+  clickWithoutDragging,
+  panByDragging,
+  scrollByDragging,
+  zoomByWheel,
+} from "./interaction.ts";
 import { createThreadBand } from "./placement.ts";
 import { calendarTimeModel } from "./time-model.ts";
 import type { VisibleRange, ZoomBounds } from "./visible-range.ts";
@@ -66,9 +71,13 @@ export function createTimeline<const Kind extends string>(
 
   const root = document.createElement("div");
   root.className = "chronographia-timeline";
-  // Items and ticks panned out of the visible range are hidden rather than drawn beside it.
   root.style.position = "relative";
-  root.style.overflow = "hidden";
+  // The Timeline keeps the height its container is given. Threads grow to hold their Tiers, so
+  // when they are taller than that, the Timeline scrolls vertically, with the axis pinned.
+  root.style.height = "100%";
+  root.style.overflowY = "auto";
+  // Items and ticks panned out of the visible range are hidden rather than drawn beside it.
+  root.style.overflowX = "hidden";
   options.container.append(root);
 
   const axis = createAxis(timeModel);
@@ -104,11 +113,26 @@ export function createTimeline<const Kind extends string>(
     layOut();
   }
 
+  // A press on the vertical scrollbar, which lies past the room inside the Timeline, is left to
+  // the scrollbar, which scrolls the Threads its own way: it does not pan, and does not scroll
+  // as a drag would. Added before the other pointer handling, so it can stop it.
+  root.addEventListener("pointerdown", (event) => {
+    if (event.target !== root || root.clientWidth === 0) return;
+    const insidePx = event.clientX - root.getBoundingClientRect().left - root.clientLeft;
+    if (insidePx >= root.clientWidth) event.stopImmediatePropagation();
+  });
+
+  // The Thread spans the visible range, and unlike the Timeline it leaves out a vertical
+  // scrollbar.
+  const timeArea = thread.element;
   panByDragging(root, {
+    timeArea,
     visibleRange: () => range,
     panTo: (startMs) => moveTo({ ...range, startMs }),
   });
-  zoomByWheel(root, zoomBounds, { visibleRange: () => range, zoomTo: moveTo });
+  // The same drag scrolls the Threads vertically when they are taller than the Timeline.
+  scrollByDragging(root);
+  zoomByWheel(root, zoomBounds, { timeArea, visibleRange: () => range, zoomTo: moveTo });
   // Clicking an Item opens its Card, replacing any open one; clicking elsewhere on the
   // Timeline closes it. The Card handles the clicks that belong to it.
   clickWithoutDragging(root, (pressedNode, event) => {

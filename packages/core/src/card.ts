@@ -91,19 +91,23 @@ export function createCardPopup(root: HTMLElement): CardPopup {
    * Places the Card vertically on the side of its Item that faces the middle of the
    * Timeline, so it stays in view: below an Item in the top half and above one in the bottom
    * half. It is no taller than the room on that side, so the Timeline does not clip it.
+   * When `root` is scrolled vertically, the Card is placed in the scrolled content, so it
+   * scrolls along with its Item.
    */
   function placeVertically(element: HTMLElement, itemElement: HTMLElement): void {
     const rootBox = root.getBoundingClientRect();
     const itemBox = itemElement.getBoundingClientRect();
+    // Where the Item shows within `root`, and how far `root`'s content is scrolled past that.
     const itemTopPx = itemBox.top - rootBox.top;
     const itemBottomPx = itemBox.bottom - rootBox.top;
+    const scrolledPx = root.scrollTop;
     if (itemTopPx + itemBottomPx > rootBox.height) {
       element.style.top = "";
-      element.style.bottom = `${rootBox.height - itemTopPx}px`;
+      element.style.bottom = `${rootBox.height - itemTopPx - scrolledPx}px`;
       element.style.maxHeight = `${itemTopPx}px`;
     } else {
       element.style.bottom = "";
-      element.style.top = `${itemBottomPx}px`;
+      element.style.top = `${itemBottomPx + scrolledPx}px`;
       element.style.maxHeight = `${rootBox.height - itemBottomPx}px`;
     }
   }

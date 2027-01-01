@@ -9,6 +9,11 @@
         font-family: system-ui, sans-serif;
         margin: 1rem 2rem;
       }
+      /* The Timeline keeps this height, and scrolls vertically when its Threads are taller. */
+      #timeline {
+        height: 30rem;
+        border: 1px solid #ccc;
+      }
       .chronographia-timeline {
         cursor: grab;
         user-select: none;
@@ -16,9 +21,23 @@
       .chronographia-timeline:active {
         cursor: grabbing;
       }
+      /* Styled, so the scrollbar shows in Chromium and Safari even where the system hides
+         scrollbars until the content scrolls: the wheel zooms, so it never scrolls by wheel. */
+      .chronographia-timeline::-webkit-scrollbar {
+        width: 10px;
+      }
+      .chronographia-timeline::-webkit-scrollbar-track {
+        background: #f0f0f0;
+      }
+      .chronographia-timeline::-webkit-scrollbar-thumb {
+        border-radius: 5px;
+        background: #aaa;
+      }
       .chronographia-axis {
         height: 2.6rem;
         border-bottom: 1px solid #888;
+        /* Items scrolled beneath the pinned axis would otherwise show through. */
+        background: #fff;
         font-size: 0.7rem;
         color: #555;
       }
@@ -38,9 +57,6 @@
         border-left: 1px solid #555;
         color: #222;
         font-weight: 600;
-      }
-      .chronographia-thread {
-        height: 26rem;
       }
       .chronographia-item {
         width: 6rem;
@@ -111,7 +127,8 @@
       variants and the Seafire, but not the Seafire's own variants.
     </p>
     <p>
-      Drag the Timeline sideways to pan it. Turn the mouse wheel, or scroll or pinch on a
+      Drag the Timeline sideways to pan it, and up or down to scroll it when its Threads are
+      taller than it. Turn the mouse wheel, or scroll or pinch on a
       trackpad, to zoom around the pointer, between ten milliseconds and the whole of what
       JavaScript dates can hold (about 548,000 years) across. The axis switches between
       millennia, centuries, decades, years, months, days, hours, minutes, seconds and
@@ -120,7 +137,9 @@
     <p>
       Items close in time are stacked in Tiers, so none hides another. Zoom in to see Items
       share a Tier, and out to see them spread over more; panning never moves an Item to another
-      Tier. The Thread does not grow, so Tiers past its height are cut off for now.
+      Tier. An Item goes in the first Tier with room for it, so an earlier Item can sit below
+      later ones. The Thread grows to hold its Tiers; the Timeline keeps its height and scrolls
+      vertically, with the axis pinned, once they no longer fit.
     </p>
     <p>
       Click an Item to open its Card. Close it with its &times; button, with Escape, or by

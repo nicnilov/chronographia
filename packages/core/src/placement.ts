@@ -86,9 +86,14 @@ function placeItem(
 /**
  * Stacks drawn Items, whose elements are in the document, so that no two boxes overlap: each
  * Item's box covers a stretch of time at the current zoom, `stacking` gives it a Tier, and each
- * Tier sits below the one above, as tall as its tallest box.
+ * Tier sits below the one above, as tall as its tallest box. Returns how tall the Tiers are
+ * together, in pixels.
  */
-function stackItems(placedItems: readonly PlacedItem[], msPerPx: number, stacking: Stacking): void {
+function stackItems(
+  placedItems: readonly PlacedItem[],
+  msPerPx: number,
+  stacking: Stacking,
+): number {
   const measured = placedItems.map((placed) => ({
     placed,
     box: placed.element.getBoundingClientRect(),
@@ -112,9 +117,14 @@ function stackItems(placedItems: readonly PlacedItem[], msPerPx: number, stackin
     topPx += tierHeightsPx[tier] ?? 0;
   }
   for (const { placed, tier } of stacked) placed.element.style.top = `${tierTopsPx[tier] ?? 0}px`;
+  return topPx;
 }
 
-/** A Thread's band, holding its drawn Items at their places in time, stacked so none overlap. */
+/**
+ * A Thread's band, holding its drawn Items at their places in time, stacked so none overlap. It
+ * is as tall as its Tiers: its height is set each time the Items are stacked, and host CSS can
+ * still give it a `min-height`.
+ */
 export interface ThreadBand {
   readonly element: HTMLElement;
   /** Replaces the drawn Items with these, placed across the visible range. */
@@ -149,7 +159,12 @@ export function createThreadBand(
     const restack = stackedAt?.durationMs !== range.durationMs || stackedAt.widthPx !== widthPx;
     if (restack) {
       // With no width yet, nothing is laid out, so every box is taken to cover no time.
-      stackItems(placedItems, widthPx > 0 ? range.durationMs / widthPx : 0, stacking);
+      const heightPx = stackItems(
+        placedItems,
+        widthPx > 0 ? range.durationMs / widthPx : 0,
+        stacking,
+      );
+      element.style.height = `${heightPx}px`;
       stackedAt = { durationMs: range.durationMs, widthPx };
     }
     for (const placed of placedItems)

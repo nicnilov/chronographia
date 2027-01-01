@@ -1398,6 +1398,8 @@ describe("Stacking Items", () => {
   // 7305-day range, one pixel to 10 days, and gives each Item the box the host's CSS would:
   // 96 px wide, so it covers 960 days, and 60 px tall.
   let widthPx = 730.5;
+  /** How much wider the Timeline is than its content, where a vertical scrollbar takes room. */
+  let scrollbarPx = 0;
   const itemWidthPx = 96;
   const itemHeightPx = 60;
 
@@ -1411,20 +1413,26 @@ describe("Stacking Items", () => {
 
   /**
    * Lays the Timeline out 400 px tall, `widthPx` wide, with each Item's box at the height its
-   * Tier puts it.
+   * Tier puts it, less however far the Timeline is scrolled down.
    */
   function layOut() {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
       this: HTMLElement,
     ) {
-      if (this.classList.contains("chronographia-item"))
-        return new DOMRect(0, Number.parseFloat(this.style.top || "0"), itemWidthPx, itemHeightPx);
+      if (this.classList.contains("chronographia-item")) {
+        const scrolledPx = this.closest(".chronographia-timeline")?.scrollTop ?? 0;
+        const topPx = Number.parseFloat(this.style.top || "0") - scrolledPx;
+        return new DOMRect(0, topPx, itemWidthPx, itemHeightPx);
+      }
+      if (this.classList.contains("chronographia-timeline"))
+        return new DOMRect(0, 0, widthPx + scrollbarPx, 400);
       return new DOMRect(0, 0, widthPx, 400);
     });
   }
 
   afterEach(() => {
     widthPx = 730.5;
+    scrollbarPx = 0;
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -1516,6 +1524,17 @@ describe("Stacking Items", () => {
     expect(tops()).toEqual({ hurricane: "0px", spitfire: "0px", meteor: "0px" });
   });
 
+  it("makes the Thread as tall as its Tiers, anew whenever it restacks", async () => {
+    await mountWithItems(spitfire, meteor, hurricane);
+    // Two Tiers of 60 px boxes.
+    expect(thread().style.height).toBe("120px");
+
+    wheel(225.5, -1000);
+
+    // One Tier once the zoom brings the Items apart.
+    expect(thread().style.height).toBe("60px");
+  });
+
   it("moves an open Card with its Item when a zoom moves the Item to another Tier", async () => {
     await mountWithItems(spitfire, meteor, hurricane);
     const spitfireElement = renderedItems().find(
@@ -1533,5 +1552,180 @@ describe("Stacking Items", () => {
 
     // The Spitfire has moved up to the first Tier, and its Card with it.
     expect(card?.style.top).toBe("60px");
+  });
+
+  describe("when the Threads are taller than the Timeline", () => {
+    function timelineRoot(): HTMLElement {
+      const element = container.querySelector<HTMLElement>(".chronographia-timeline");
+      if (!element) throw new Error("No Timeline rendered");
+      return element;
+    }
+
+    it("fills the height its container is given, and scrolls vertically within it", async () => {
+      await mountWithItems(spitfire, meteor, hurricane);
+
+      const root = timelineRoot();
+      expect(root.style.height).toBe("100%");
+      expect(root.style.overflowY).toBe("auto");
+      // Items panned out of the visible range stay hidden rather than scrolling into view.
+      expect(root.style.overflowX).toBe("hidden");
+    });
+
+    it("keeps the axis pinned at the top while the Threads scroll", async () => {
+      await mountWithItems(spitfire, meteor, hurricane);
+
+      const axis = container.querySelector<HTMLElement>(".chronographia-axis");
+      expect(axis?.style.position).toBe("sticky");
+      expect(axis?.style.top).toBe("0px");
+    });
+
+    /** Drags across the Thread through the given pointer positions, then lets go. */
+    function dragThrough(...points: (readonly [clientX: number, clientY: number])[]) {
+      const [from, ...to] = points;
+      if (!from) throw new Error("dragThrough needs a starting position");
+      const send = (type: string, [clientX, clientY]: readonly [number, number]) =>
+        thread().dispatchEvent(pointer(type, clientX, { clientY }));
+      send("pointerdown", from);
+      for (const point of to) send("pointermove", point);
+      send("pointerup", to.at(-1) ?? from);
+    }
+
+    it("scrolls vertically as the pointer drags up or down, while still panning across", async () => {
+      await mountWithItems(spitfire, meteor, hurricane);
+      const spitfireLeft = leftPercent(
+        renderedItems().find((element) => element.dataset.itemId === "spitfire"),
+      );
+
+      // Up 50 px and left 73.05 px, a tenth of the width: the Threads follow the pointer up,
+      // and time moves left by a tenth of the visible range.
+      dragThrough([400, 200], [360, 170], [326.95, 150]);
+      expect(timelineRoot().scrollTop).toBe(50);
+      expect(
+        leftPercent(renderedItems().find((element) => element.dataset.itemId === "spitfire")),
+      ).toBeCloseTo(spitfireLeft - 10);
+
+      // Down 20 px, straight: the Threads follow the pointer back down.
+      dragThrough([300, 100], [300, 120]);
+      expect(timelineRoot().scrollTop).toBe(30);
+    });
+
+    it("still opens an Item's Card on a click without dragging", async () => {
+      await mountWithItems(spitfire, meteor, hurricane);
+      const spitfireElement = renderedItems().find(
+        (element) => element.dataset.itemId === "spitfire",
+      );
+      if (!spitfireElement) throw new Error("The Spitfire is not rendered");
+
+      spitfireElement.dispatchEvent(pointer("pointerdown", 230, { clientY: 100 }));
+      spitfireElement.dispatchEvent(pointer("pointermove", 231, { clientY: 102 }));
+      spitfireElement.dispatchEvent(pointer("pointerup", 231, { clientY: 102 }));
+      spitfireElement.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+
+      expect(container.querySelector(".chronographia-card")?.getAttribute("aria-label")).toBe(
+        "Title of spitfire",
+      );
+    });
+
+    it("opens a Card beside its Item in a scrolled Timeline, and scrolls it along with the Item", async () => {
+      await mountWithItems(spitfire, meteor, hurricane);
+      // Up 30 px: the Spitfire's box, 60 to 120 px down its Thread, shows 30 to 90 px down.
+      dragThrough([500, 200], [500, 170]);
+      const spitfireElement = renderedItems().find(
+        (element) => element.dataset.itemId === "spitfire",
+      );
+      if (!spitfireElement) throw new Error("The Spitfire is not rendered");
+      spitfireElement.dispatchEvent(pointer("pointerdown", 230));
+      spitfireElement.dispatchEvent(pointer("pointerup", 230));
+      spitfireElement.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      const card = container.querySelector<HTMLElement>(".chronographia-card");
+
+      // Below the Spitfire's box, placed in the scrolled content, and no taller than the 310 px
+      // left below the box in view.
+      expect(card?.style.top).toBe("120px");
+      expect(card?.style.maxHeight).toBe("310px");
+
+      // Inside what scrolls, so it keeps its place beside the Item as the Timeline scrolls.
+      dragThrough([500, 200], [500, 180]);
+      expect(timelineRoot().contains(card)).toBe(true);
+      expect(card?.style.top).toBe("120px");
+    });
+
+    it("opens a Card above an Item low in a scrolled Timeline, in the scrolled content", async () => {
+      // Five Items a month apart, whose boxes all overlap: they take five Tiers, 60 px each.
+      const crowded = [1, 2, 3, 4, 5].map((month) =>
+        item({
+          id: `crowded-${month}`,
+          milestones: { "first-flight": { date: `1936-0${month}` } },
+        }),
+      );
+      await mountWithItems(...crowded);
+      // Up 20 px: the last Item's box, 240 to 300 px down its Thread, shows 220 to 280 px down,
+      // in the bottom half of the 400 px Timeline.
+      dragThrough([500, 200], [500, 180]);
+      const last = renderedItems().find((element) => element.dataset.itemId === "crowded-5");
+      if (!last) throw new Error("The last Item is not rendered");
+      last.dispatchEvent(pointer("pointerdown", 230));
+      last.dispatchEvent(pointer("pointerup", 230));
+      last.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      const card = container.querySelector<HTMLElement>(".chronographia-card");
+
+      // Its bottom edge at the top of the Item's box, 240 px down the content, which is 160 px
+      // above the bottom of the Timeline's unscrolled box; no taller than the 220 px in view
+      // above the Item.
+      expect(card?.style.bottom).toBe("160px");
+      expect(card?.style.maxHeight).toBe("220px");
+    });
+
+    describe("with a vertical scrollbar narrowing the Threads and the axis", () => {
+      /** The Timeline 15 px wider than its content, which stays `widthPx` across. */
+      function layOutWithScrollbar() {
+        scrollbarPx = 15;
+      }
+
+      function spitfireLeft(): number {
+        return leftPercent(
+          renderedItems().find((element) => element.dataset.itemId === "spitfire"),
+        );
+      }
+
+      it("pans by the Threads' width, so time keeps up with the pointer", async () => {
+        await mountWithItems(spitfire, meteor, hurricane);
+        layOutWithScrollbar();
+        const before = spitfireLeft();
+
+        // A tenth of the Threads' 730.5 px.
+        dragThrough([400, 100], [326.95, 100]);
+
+        expect(spitfireLeft()).toBeCloseTo(before - 10, 2);
+      });
+
+      it("zooms around the time under the pointer on the Threads", async () => {
+        await mountWithItems(spitfire, meteor, hurricane);
+        layOutWithScrollbar();
+        const before = spitfireLeft();
+
+        // Over the Spitfire, 225.5 px across the Threads.
+        wheel((before / 100) * widthPx, -300);
+
+        expect(spitfireLeft()).toBeCloseTo(before, 6);
+      });
+
+      it("leaves a drag on the scrollbar to the scrollbar", async () => {
+        await mountWithItems(spitfire, meteor, hurricane);
+        layOutWithScrollbar();
+        const root = timelineRoot();
+        // The room inside the Timeline left of its scrollbar.
+        Object.defineProperty(root, "clientWidth", { configurable: true, value: widthPx });
+        const before = spitfireLeft();
+
+        // Pressed on the scrollbar, in the 15 px past the content, and dragged.
+        root.dispatchEvent(pointer("pointerdown", 740, { clientY: 100 }));
+        root.dispatchEvent(pointer("pointermove", 700, { clientY: 150 }));
+        root.dispatchEvent(pointer("pointerup", 700, { clientY: 150 }));
+
+        expect(spitfireLeft()).toBe(before);
+        expect(root.scrollTop).toBe(0);
+      });
+    });
   });
 });
