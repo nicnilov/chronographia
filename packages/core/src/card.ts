@@ -2,8 +2,26 @@ import type { Item } from "./item.ts";
 import type { PlacedItem } from "./placement.ts";
 import { percentAt, percentBeforeEnd, type VisibleRange } from "./visible-range.ts";
 
+/**
+ * What a Card renderer is given to draw a Card's content. It is an object so that later
+ * additions, such as the Item's Item Details (#17), reach existing renderers without breaking
+ * them. `Kind` is the union of the Milestone kinds declared on the Timeline.
+ */
+export interface CardRenderInput<Kind extends string = string> {
+  /** The Item the Card shows. */
+  readonly item: Item<Kind>;
+}
+
+/**
+ * Draws a Card's content, returning the DOM to show inside it; a `DocumentFragment` shows several
+ * nodes. The library keeps the popup around it (opening, closing, placement and the close
+ * control). It may be called again for the same open Card whenever what it is given changes, and
+ * each call's result replaces the last, so it should return new nodes every time.
+ */
+export type CardRenderer<Kind extends string = string> = (card: CardRenderInput<Kind>) => Node;
+
 /** The default Card renderer: the Item's image, title and short description. */
-function defaultCardContent(item: Item, ownerDocument: Document): Node[] {
+function defaultCardContent({ item }: CardRenderInput, ownerDocument: Document): Node {
   const image = ownerDocument.createElement("img");
   image.className = "chronographia-card-image";
   image.src = item.imageUrl;
@@ -18,17 +36,20 @@ function defaultCardContent(item: Item, ownerDocument: Document): Node[] {
   description.className = "chronographia-card-description";
   description.textContent = item.description;
 
-  return [image, title, description];
+  const content = ownerDocument.createDocumentFragment();
+  content.append(image, title, description);
+  return content;
 }
 
 /**
  * The Timeline's one Card: a popup showing an Item, placed beside it within `root`. Opening
  * it for another Item replaces what it showed. It closes through its close control, on
- * Escape, and on a click outside `root`; `root` decides what its other clicks do.
+ * Escape, and on a click outside `root`; `root` decides what its other clicks do. `Kind` is the
+ * union of the Milestone kinds declared on the Timeline.
  */
-export interface CardPopup {
+export interface CardPopup<Kind extends string = string> {
   /** Shows the Card for `placed`'s Item, replacing any Card already open. */
-  open(placed: PlacedItem, range: VisibleRange): void;
+  open(placed: PlacedItem<Kind>, range: VisibleRange): void;
   /** Closes the Card, if one is open. */
   close(): void;
   /** Moves an open Card to where its Item sits across the visible range. */
@@ -37,7 +58,10 @@ export interface CardPopup {
    * Moves an open Card to its Item among newly drawn Items, found by id with
    * `placedItemWithId`, or closes it when its Item is no longer drawn.
    */
-  reanchor(placedItemWithId: (id: string) => PlacedItem | undefined, range: VisibleRange): void;
+  reanchor(
+    placedItemWithId: (id: string) => PlacedItem<Kind> | undefined,
+    range: VisibleRange,
+  ): void;
   /**
    * Whether a click on `root` belongs to the open Card: one pressed on `pressedNode` that
    * starts or ends inside the Card. The Card handles such clicks itself.
@@ -45,8 +69,17 @@ export interface CardPopup {
   ownsClick(pressedNode: Node, event: MouseEvent): boolean;
 }
 
-export function createCardPopup(root: HTMLElement): CardPopup {
+/**
+ * Creates the Timeline's Card within `root`. Its content is drawn by `renderCard`, or by the
+ * default Card renderer when there is none.
+ */
+export function createCardPopup<Kind extends string>(
+  root: HTMLElement,
+  renderCard?: CardRenderer<Kind>,
+): CardPopup<Kind> {
   const ownerDocument = root.ownerDocument;
+  const render: CardRenderer<Kind> =
+    renderCard ?? ((card) => defaultCardContent(card, ownerDocument));
 
   let shown:
     | {
@@ -141,7 +174,7 @@ export function createCardPopup(root: HTMLElement): CardPopup {
 
       const content = ownerDocument.createElement("div");
       content.className = "chronographia-card-content";
-      content.append(...defaultCardContent(placed.item, ownerDocument));
+      content.append(render({ item: placed.item }));
       element.append(closeControl(), content);
       // Pressing inside the Card, to select its text, does not start a pan of the Timeline.
       element.addEventListener("pointerdown", (event) => event.stopPropagation());

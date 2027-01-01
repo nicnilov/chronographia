@@ -1,5 +1,5 @@
 import { createAxis } from "./axis.ts";
-import { createCardPopup } from "./card.ts";
+import { createCardPopup, type CardRenderer } from "./card.ts";
 import type { DataSource, TimeRange } from "./data-source.ts";
 import { clickWithoutDragging, panByDragging, zoomByWheel } from "./interaction.ts";
 import { createThreadBand } from "./placement.ts";
@@ -30,6 +30,11 @@ export interface TimelineOptions<Kind extends string = string> {
   readonly visibleRange: TimeRange;
   /** How far the viewer can zoom: the shortest and longest stretch of time the Timeline shows. */
   readonly zoomBounds: ZoomBounds;
+  /**
+   * Draws the content of an Item's Card. The library still opens, closes and places the Card
+   * around it. Without one, the Card shows the Item's image, title and short description.
+   */
+  readonly renderCard?: CardRenderer<NoInfer<Kind>>;
 }
 
 export interface Timeline {
@@ -78,7 +83,7 @@ export function createTimeline<const Kind extends string>(
   const thread = createThreadBand(milestoneKinds, timeModel);
   root.append(thread.element);
 
-  const card = createCardPopup(root);
+  const card = createCardPopup<Kind>(root, options.renderCard);
 
   // Items are placed in percent, so they follow a resize by themselves, but how many ticks fit
   // depends on the width. This also draws the ticks for a Timeline mounted before it had one.
