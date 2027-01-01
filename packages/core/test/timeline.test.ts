@@ -1525,4 +1525,34 @@ describe("Time bounds", () => {
 
     expect(leftPercent(renderedItems()[0])).toBeCloseTo((2255 / 7305) * 100, 6);
   });
+
+  /** Turns the wheel over the Thread, as in "Zooming with the wheel": a positive deltaY zooms out. */
+  function wheel(clientX: number, deltaY: number) {
+    const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY });
+    Object.defineProperty(event, "clientX", { value: clientX });
+    container.querySelector(".chronographia-thread")?.dispatchEvent(event);
+  }
+
+  it("shifts the visible range to stay within the time bounds when zooming out near an edge", async () => {
+    await mountWithSpitfire();
+
+    // Zooming out by 1.25 around the middle would start the range before 1930; it starts at
+    // 1930 instead, lasting 9131.25 days.
+    wheel(widthPx / 2, 100);
+
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo((2255 / 9131.25) * 100, 6);
+  });
+
+  it("stops zooming out once the visible range fills the time bounds", async () => {
+    // The default zoom bounds allow 1000 years, far more than the bounds' 10957 days.
+    await mountWithSpitfire();
+
+    wheel(widthPx / 2, 10_000);
+
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo((2255 / 10957) * 100, 6);
+
+    wheel(100, 100);
+
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo((2255 / 10957) * 100, 6);
+  });
 });

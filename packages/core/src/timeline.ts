@@ -30,14 +30,21 @@ export interface TimelineOptions<Kind extends string = string> {
   readonly milestoneKinds: readonly Kind[];
   /**
    * The stretch of time shown at first. The viewer can pan it by dragging and zoom it with
-   * the wheel. Its duration must lie within `zoomBounds`.
+   * the wheel. Its duration must lie within `zoomBounds`, and it must lie within `timeBounds`.
    */
   readonly visibleRange: TimeRange;
-  /** How far the viewer can zoom: the shortest and longest stretch of time the Timeline shows. */
+  /**
+   * How far the viewer can zoom: the shortest and longest stretch of time the Timeline shows.
+   * Zooming out also stops once the visible range fills `timeBounds`, even if `maxDurationMs` is
+   * longer.
+   */
   readonly zoomBounds: ZoomBounds;
   /**
-   * The stretch of time the viewer can pan and zoom within: the visible range never starts
-   * before it or ends after it. Left out, it is the whole supported time range.
+   * The stretch of time the viewer can pan and zoom within, such as the years an application's
+   * history covers: the visible range never starts before it or ends after it. Panning stops at
+   * its edges, and zooming out near an edge shifts the visible range to keep it inside. Left
+   * out, it is the whole supported time range, the whole calendar years JS Date can hold: from
+   * the start of year -271820 to the end of year 275759 (UTC). It must lie within that range.
    */
   readonly timeBounds?: TimeRange;
 }
@@ -137,7 +144,16 @@ export function createTimeline<const Kind extends string>(
     visibleRange: () => range,
     panTo: (startMs) => moveTo(keepWithin({ ...range, startMs }, timeBounds)),
   });
-  zoomByWheel(root, zoomBounds, { visibleRange: () => range, zoomTo: moveTo });
+  // Zooming out stops once the visible range fills the time bounds, even if zoomBounds allow a
+  // longer one, and a zoom near an edge shifts the range to keep it inside.
+  const boundedZoom: ZoomBounds = {
+    minDurationMs,
+    maxDurationMs: Math.min(maxDurationMs, timeBounds.endMs - timeBounds.startMs),
+  };
+  zoomByWheel(root, boundedZoom, {
+    visibleRange: () => range,
+    zoomTo: (newRange) => moveTo(keepWithin(newRange, timeBounds)),
+  });
   // Clicking an Item opens its Card, replacing any open one; clicking elsewhere on the
   // Timeline closes it. The Card handles the clicks that belong to it.
   clickWithoutDragging(root, (pressedNode, event) => {
