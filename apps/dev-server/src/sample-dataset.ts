@@ -289,5 +289,12 @@ export const sampleRelations: readonly DatasetRelation[] = [
   { from: "f-4e", to: "f-4", kind: "variant-of" },
   // The Tu-104 airliner is a type of its own, derived from the Tu-16 bomber.
   { from: "tu-104", to: "tu-16", kind: "derived-from" },
-  { from: "f-86", to: "mig-15", kind: "competitor" },
 ];
+
+/** The Items served and the Relations between them. */
+export interface Dataset {
+  readonly items: readonly DatasetItem[];
+  readonly relations: readonly DatasetRelation[];
+}
+
+export const sampleDataset: Dataset = { items: sampleItems, relations: sampleRelations };

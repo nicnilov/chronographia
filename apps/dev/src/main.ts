@@ -13,8 +13,9 @@ const pageParams = new URLSearchParams(location.search);
 const latency = pageParams.get("latency") ?? undefined;
 // The page's own ?lineage= shows that Lineage only, worked out by the dev server along
 // variant-of Relations.
-const lineage = pageParams.get("lineage") ?? undefined;
+const lineageRootId = pageParams.get("lineage") ?? undefined;
 const baseUrl = "/api";
+const relationKinds = ["variant-of"];
 
 /** An average calendar year, in milliseconds. */
 const year = 365.25 * 24 * 60 * 60 * 1000;
@@ -35,8 +36,7 @@ const itemsStatusElement = requireElement("items-status");
 const devServerDataSource = createDevServerDataSource({
   baseUrl,
   latency,
-  lineage,
-  lineageRelationKinds: ["variant-of"],
+  lineage: lineageRootId === undefined ? undefined : { rootId: lineageRootId, relationKinds },
 });
 const dataSource: DataSource = {
   async loadThread(request) {

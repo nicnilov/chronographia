@@ -57,7 +57,7 @@ curl "http://localhost:3001/items?lineage=spitfire&lineageRelation=variant-of&fr
 
 A window (`from`, `to`, `placement`) works as above. It narrows the Lineage's members, but the Root is always served, wherever it is placed. Items are served in dataset order.
 
-The Lineage is the Root and every Item reachable from it along Relations of the named kinds. A Relation `from` A `to` B means A is a member of B's Lineage (A is a variant of B), so the traversal goes from each Relation's `to` end to its `from` end. When it reaches another Lineage Root, such as the Seafire from the Spitfire, that Root is included but the traversal doesn't continue past it, so the Seafire's own variants are not in the Spitfire's Lineage. Lineages are a graph: an Item reached along several paths is served once, an Item can be in several Lineages, and cycles are harmless.
+The Lineage is the Root and every Item reachable from it along Relations of the named kinds. A Relation `from` A `to` B means A is a member of B's Lineage (A is a variant of B), so the traversal goes from each Relation's `to` end to its `from` end. Lineage Relation kinds are treated as directed, whatever direction the dataset declares for them. When it reaches another Lineage Root, such as the Seafire from the Spitfire, that Root is included but the traversal doesn't continue past it, so the Seafire's own variants are not in the Spitfire's Lineage. Lineages are a graph: an Item reached along several paths is served once, an Item can be in several Lineages, and cycles are harmless.
 
 Like the Placement Milestone list, the Lineage Relation kinds are configured on the Timeline, so each request carries them.
 
@@ -71,7 +71,7 @@ An Item is a Lineage Root unless it has `root: false`. Relations live in `sample
 - The Seafire: the Seafire F Mk XV and F Mk 47.
 - The MiG-21: the MiG-21bis. The F-4: the F-4E.
 
-The Tu-104 is `derived-from` the Tu-16, and the F-86 is a `competitor` of the MiG-15, so neither joins a Lineage along `variant-of` alone.
+The Tu-104 is `derived-from` the Tu-16, so it doesn't join a Lineage along `variant-of` alone.
 
 ## Latency
 

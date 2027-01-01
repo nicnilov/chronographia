@@ -9,13 +9,14 @@ export interface DevServerDataSourceOptions {
    */
   readonly latency?: string | undefined;
   /**
-   * The id of a Lineage Root, as the text of the dev server's `lineage` query parameter. When
-   * given, every request is for that Lineage instead of every Item. A stand-in until the
-   * Timeline asks for Lineage Threads itself; the dev server validates it.
+   * A Lineage to request instead of every Item: its Root's id and the Relation kinds the
+   * Timeline treats as Lineage Relations, as the text of the dev server's `lineage` and
+   * `lineageRelation` query parameters. A stand-in until the Timeline asks for Lineage Threads
+   * itself; the dev server validates it.
    */
-  readonly lineage?: string | undefined;
-  /** The Relation kinds sent as Lineage Relations with a `lineage`. */
-  readonly lineageRelationKinds?: readonly string[];
+  readonly lineage?:
+    | { readonly rootId: string; readonly relationKinds: readonly string[] }
+    | undefined;
 }
 
 /** GETs a URL and reads its JSON body, failing on a non-2xx status. */
@@ -34,8 +35,8 @@ export function createDevServerDataSource(options: DevServerDataSourceOptions): 
     const query = new URLSearchParams();
     if (options.latency !== undefined) query.set("latency", options.latency);
     if (options.lineage !== undefined) {
-      query.set("lineage", options.lineage);
-      for (const kind of options.lineageRelationKinds ?? []) query.append("lineageRelation", kind);
+      query.set("lineage", options.lineage.rootId);
+      for (const kind of options.lineage.relationKinds) query.append("lineageRelation", kind);
     }
     const search = query.toString();
     return `${options.baseUrl}${path}${search === "" ? "" : `?${search}`}`;

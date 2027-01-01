@@ -1,8 +1,7 @@
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Item } from "@chronographia/core";
-import type { DatasetItem } from "../src/sample-dataset.ts";
-import { createDevServer, type DevServerOptions } from "../src/server.ts";
+import { createDevServer, type DatasetItem, type DevServerOptions } from "../src/server.ts";
 
 let server: ReturnType<typeof createDevServer> | undefined;
 
@@ -13,6 +12,19 @@ async function start(options?: DevServerOptions): Promise<string> {
   await new Promise<void>((resolve) => started.listen(0, "127.0.0.1", resolve));
   const { port } = started.address() as AddressInfo;
   return `http://127.0.0.1:${port}`;
+}
+
+type Params = Record<string, string | readonly string[]>;
+
+/** GETs /items with the given query parameters, repeating those given a list. */
+async function getItems(baseUrl: string, params: Params) {
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(params)) {
+    for (const each of typeof value === "string" ? [value] : value) query.append(name, each);
+  }
+  const response = await fetch(`${baseUrl}/items?${query}`);
+  const body = (await response.json()) as { items?: Item[]; error?: string };
+  return { status: response.status, ids: body.items?.map((item) => item.id), body };
 }
 
 afterEach(async () => {
@@ -107,18 +119,14 @@ describe("dev server windowed queries", () => {
     baseUrl = await start();
   });
 
-  /** GETs /items for a window with the given Placement Milestone list; returns the Item ids. */
   async function idsWithin(
     from: string,
     to: string,
     placementMilestones: readonly string[],
   ): Promise<string[]> {
-    const query = new URLSearchParams({ from, to });
-    for (const name of placementMilestones) query.append("placement", name);
-    const response = await fetch(`${baseUrl}/items?${query}`);
-    expect(response.status).toBe(200);
-    const { items } = (await response.json()) as { items: Item[] };
-    return items.map((item) => item.id);
+    const result = await getItems(baseUrl, { from, to, placement: placementMilestones });
+    expect(result.status).toBe(200);
+    return result.ids ?? [];
   }
 
   it("returns only the Items placed within the window", async () => {
@@ -212,7 +220,7 @@ describe("dev server windowed queries over a given dataset", () => {
   ];
 
   it("places no Item whose first listed Milestone has an unreadable date", async () => {
-    const baseUrl = await start({ items });
+    const baseUrl = await start({ dataset: { items, relations: [] } });
 
     const response = await fetch(
       `${baseUrl}/items?from=1940-01-01&to=1945-01-01&placement=first-flight&placement=development-start`,
@@ -231,16 +239,7 @@ describe("dev server Lineage queries", () => {
     baseUrl = await start();
   });
 
-  /** GETs /items for a Lineage; returns the response status and the Item ids. */
-  async function lineage(query: Record<string, string | readonly string[]>) {
-    const params = new URLSearchParams();
-    for (const [name, value] of Object.entries(query)) {
-      for (const each of typeof value === "string" ? [value] : value) params.append(name, each);
-    }
-    const response = await fetch(`${baseUrl}/items?${params}`);
-    const body = (await response.json()) as { items?: Item[]; error?: string };
-    return { status: response.status, ids: body.items?.map((item) => item.id), body };
-  }
+  const lineage = (params: Params) => getItems(baseUrl, params);
 
   it("returns the Lineage's members within the window, and its Root whatever the window", async () => {
     // The Spitfire was started in 1934 and first flew in 1936, so it is outside this window. The
@@ -314,11 +313,10 @@ describe("dev server Lineage queries over a given graph", () => {
     };
   }
 
-  async function lineageIds(baseUrl: string, root: string): Promise<string[]> {
-    const response = await fetch(`${baseUrl}/items?lineage=${root}&lineageRelation=variant-of`);
-    expect(response.status).toBe(200);
-    const body = (await response.json()) as { items: Item[] };
-    return body.items.map((each) => each.id);
+  async function lineageIds(baseUrl: string, rootId: string): Promise<string[]> {
+    const result = await getItems(baseUrl, { lineage: rootId, lineageRelation: "variant-of" });
+    expect(result.status).toBe(200);
+    return result.ids ?? [];
   }
 
   it("finishes on a cycle of Lineage Relations", async () => {
@@ -331,13 +329,13 @@ describe("dev server Lineage queries over a given graph", () => {
       { from: "root", to: "b", kind: "variant-of" },
     ];
 
-    const baseUrl = await start({ items, relations });
+    const baseUrl = await start({ dataset: { items, relations } });
 
     expect(await lineageIds(baseUrl, "root")).toEqual(["root", "a", "b"]);
   });
 
   it("serves an Item reached along several paths once, and in each Lineage it belongs to", async () => {
-    // The hybrid draws on both the left and right branches, which are variants of one Root. It
+    // The hybrid draws on both the left and right members, which are variants of one Root. It
     // is also a variant of a second Root.
     const items = [
       item("root"),
@@ -354,7 +352,7 @@ describe("dev server Lineage queries over a given graph", () => {
       { from: "hybrid", to: "other-root", kind: "variant-of" },
     ];
 
-    const baseUrl = await start({ items, relations });
+    const baseUrl = await start({ dataset: { items, relations } });
 
     expect(await lineageIds(baseUrl, "root")).toEqual(["root", "left", "right", "hybrid"]);
     expect(await lineageIds(baseUrl, "other-root")).toEqual(["hybrid", "other-root"]);
