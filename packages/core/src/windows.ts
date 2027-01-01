@@ -7,7 +7,7 @@ import type { VisibleRange } from "./visible-range.ts";
  * power of two milliseconds that is at least this fraction of the visible range. Windows are
  * aligned to multiples of their length from 1970, so a pan asks for a new window only once the
  * visible range reaches one, rather than on every move, and windows at one zoom nest inside
- * those at the next zoom out.
+ * those at the next zoom out. See docs/adr/0006-windows-follow-a-power-of-two-grid.md.
  */
 const windowsPerVisibleRange = 4;
 
