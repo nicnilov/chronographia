@@ -1,6 +1,7 @@
 import { startOfDay } from "./calendar.ts";
 import { calendarTicks } from "./calendar-ticks.ts";
 import type { HistoricalDate } from "./item.ts";
+import type { TimeBoundsMs } from "./visible-range.ts";
 
 /** A labelled mark on the axis, at a point in time. */
 export interface AxisTick {
@@ -39,6 +40,8 @@ export type LabelsFit = (spacingMs: number, longestLabelChars: number) => boolea
  * can replace the calendar one without touching them.
  */
 export interface TimeModel {
+  /** The stretch of time the model can show: no Timeline's visible range goes beyond it. */
+  readonly supportedRange: TimeBoundsMs;
   /** Where a Historical Date sits on the time scale, or undefined if it cannot be read. */
   timeOf(date: HistoricalDate): number | undefined;
   /** Where a moment sits on the time scale, or undefined if it is not a valid date. */
@@ -54,10 +57,23 @@ export interface TimeModel {
 const isoCalendarDate = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/;
 
 /**
+ * The calendar Time Model's supported time range: the whole calendar years JS Date can hold, from
+ * the start of year -271820 to the end of year 275759 (UTC), 8,639,977,881,600,000 ms either side
+ * of 1970. JS Date itself holds 8.64e15 ms either side, but its first and last years are only
+ * partly within that, and a unit that began before its earliest moment, such as the month of
+ * April -271821, could not be named.
+ */
+const calendarSupportedRange: TimeBoundsMs = {
+  startMs: -8_639_977_881_600_000,
+  endMs: 8_639_977_881_600_000,
+};
+
+/**
  * The calendar Time Model: milliseconds since 1970-01-01 UTC, as JS Date counts them, with
  * the axis marked in centuries and decades down to days and milliseconds as the zoom allows.
  */
 export const calendarTimeModel: TimeModel = {
+  supportedRange: calendarSupportedRange,
   timeOf({ date }) {
     const match = isoCalendarDate.exec(date);
     if (!match) return undefined;

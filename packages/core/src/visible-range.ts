@@ -4,6 +4,24 @@ export interface VisibleRange {
   readonly durationMs: number;
 }
 
+/** A stretch of time the visible range is kept within, in milliseconds. */
+export interface TimeBoundsMs {
+  readonly startMs: number;
+  readonly endMs: number;
+}
+
+/**
+ * `range` moved as little as it takes for it to start and end within `bounds`, which must be
+ * at least as long as it.
+ */
+export function keepWithin(range: VisibleRange, bounds: TimeBoundsMs): VisibleRange {
+  const startMs = Math.min(
+    Math.max(range.startMs, bounds.startMs),
+    bounds.endMs - range.durationMs,
+  );
+  return startMs === range.startMs ? range : { ...range, startMs };
+}
+
 /**
  * The shortest and longest stretch of time a Timeline can be zoomed to, in the calendar Time
  * Model's milliseconds (as JS Date counts them), the only Time Model so far.

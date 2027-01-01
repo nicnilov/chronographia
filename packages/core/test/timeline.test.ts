@@ -74,6 +74,7 @@ function mount(
     milestoneKinds?: readonly string[];
     visibleRange?: TimeRange;
     zoomBounds?: TimelineOptions["zoomBounds"];
+    timeBounds?: TimeRange;
   } = {},
 ) {
   container = document.createElement("div");
@@ -87,6 +88,7 @@ function mount(
     visibleRange: options.visibleRange ?? visibleRange,
     // From a day to 1000 years, wide enough that the bounds only matter where a test sets them.
     zoomBounds: options.zoomBounds ?? { minDurationMs: day, maxDurationMs: 365_250 * day },
+    ...(options.timeBounds && { timeBounds: options.timeBounds }),
   });
   return timeline;
 }
@@ -585,13 +587,26 @@ describe("Timeline axis", () => {
     expect(leftPercent(ticks("major")[1])).toBeCloseTo(50, 6);
   });
 
-  // JS Date holds nothing before 20 Apr 271822 BC (year -271821), 8.64e15 ms before 1970.
-  const earliestDate = new Date(-8.64e15);
+  // The supported time range is the whole calendar years JS Date can hold: from the start of
+  // year -271820 to the end of year 275759. JS Date's own limits fall in April -271821 and
+  // September 275760.
+  const earliestSupported = new Date("-271820-01-01T00:00:00Z");
+  const latestSupported = new Date("+275760-01-01T00:00:00Z");
+  const yearsFromEarliestSupported = {
+    start: earliestSupported,
+    end: new Date("-100000-01-01T00:00:00Z"),
+  };
 
-  it("labels the years JS Date can hold in a range that starts at its earliest moment", () => {
+  function dragRoot(from: number, to: number) {
+    const root = container.querySelector(".chronographia-timeline");
+    root?.dispatchEvent(pointer("pointerdown", from));
+    root?.dispatchEvent(pointer("pointermove", to));
+  }
+
+  it("labels the years in a range that starts at the earliest supported moment", () => {
     layOut();
     mount(scriptedDataSource().dataSource, {
-      visibleRange: { start: earliestDate, end: new Date("-100000-01-01T00:00:00Z") },
+      visibleRange: yearsFromEarliestSupported,
       zoomBounds: { minDurationMs: day, maxDurationMs: 2 * 8.64e15 },
     });
 
@@ -600,46 +615,60 @@ describe("Timeline axis", () => {
     );
   });
 
-  it("keeps labelling the years JS Date can hold when panned to before its earliest moment", () => {
+  it("stops panning at the earliest supported moment", () => {
     layOut();
     mount(scriptedDataSource().dataSource, {
-      visibleRange: { start: earliestDate, end: new Date("-100000-01-01T00:00:00Z") },
+      visibleRange: yearsFromEarliestSupported,
       zoomBounds: { minDurationMs: day, maxDurationMs: 2 * 8.64e15 },
     });
 
-    // Dragging right by a tenth of the width reveals earlier time, which JS Date cannot hold.
-    const root = container.querySelector(".chronographia-timeline");
-    root?.dispatchEvent(pointer("pointerdown", 100));
-    root?.dispatchEvent(pointer("pointermove", 100 + widthPx / 10));
+    // Dragging right by a tenth of the width would reveal earlier time.
+    dragRoot(100, 100 + widthPx / 10);
 
     expect(labels().join(" ")).toBe(
-      "-260000 -240000 -220000 -200000 -180000 -160000 -140000 -120000",
+      "-260000 -240000 -220000 -200000 -180000 -160000 -140000 -120000 -100000",
     );
   });
 
-  it("marks the days and months JS Date can hold in the month of its earliest moment", () => {
+  it("names the first supported month in full at the earliest supported moment", () => {
     layOut();
     mount(scriptedDataSource().dataSource, {
-      visibleRange: { start: earliestDate, end: new Date(earliestDate.getTime() + 30 * day) },
+      visibleRange: {
+        start: earliestSupported,
+        end: new Date(earliestSupported.getTime() + 30 * day),
+      },
     });
 
     expect(labels().join(" ")).toBe(
-      "20 21 22 23 24 25 26 27 28 29 30 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20",
+      "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31",
     );
-    // April of that year began before JS Date can hold it, so it has no major tick.
-    expect(labels("major")).toEqual(["May -271821"]);
+    expect(labels("major")).toEqual(["Jan -271820"]);
   });
 
-  it("marks the days JS Date can hold in the month of its latest moment", () => {
+  it("marks the days of the last supported month up to the latest supported moment", () => {
     layOut();
-    // JS Date holds nothing after 13 Sep 275760, 8.64e15 ms after 1970.
-    const latestMs = 8.64e15;
     mount(scriptedDataSource().dataSource, {
-      visibleRange: { start: new Date(latestMs - 20 * day), end: new Date(latestMs) },
+      visibleRange: { start: new Date(latestSupported.getTime() - 20 * day), end: latestSupported },
     });
 
-    expect(labels().join(" ")).toBe("24 25 26 27 28 29 30 31 1 2 3 4 5 6 7 8 9 10 11 12 13");
-    expect(labels("major")).toEqual(["Aug 275760", "Sep 275760"]);
+    expect(labels().join(" ")).toBe(
+      "12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 1",
+    );
+    expect(labels("major")).toEqual(["Dec 275759", "Jan 275760"]);
+  });
+
+  it("stops panning at the latest supported moment", () => {
+    layOut();
+    mount(scriptedDataSource().dataSource, {
+      visibleRange: { start: new Date(latestSupported.getTime() - 20 * day), end: latestSupported },
+    });
+
+    // Dragging left by a tenth of the width would reveal later time.
+    dragRoot(400, 400 - widthPx / 10);
+
+    expect(labels().join(" ")).toBe(
+      "12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 1",
+    );
   });
 });
 
@@ -1390,5 +1419,110 @@ describe("Cards", () => {
     timeline = undefined;
 
     expect(container.childNodes).toHaveLength(0);
+  });
+});
+
+describe("Time bounds", () => {
+  // As for panning, the Timeline is laid out at 730.5 px, so one pixel is 10 days at first.
+  const widthPx = 730.5;
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  // 1930-01-01 to 1960-01-01: the default visible range starts at its start, and 1940-01-01 to
+  // 1960-01-01, at its end, lasts the same 7305 days (1940 is 3652 days after 1930).
+  const timeBounds = {
+    start: new Date("1930-01-01T00:00:00Z"),
+    end: new Date("1960-01-01T00:00:00Z"),
+  };
+
+  async function mountWithSpitfire(options: Parameters<typeof mount>[1] = {}) {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, widthPx, 400),
+    );
+    const fake = scriptedDataSource();
+    mount(fake.dataSource, { timeBounds, ...options });
+    fake.lastRequest().respond({ items: [spitfire] });
+    await settle();
+    return fake;
+  }
+
+  function drag(...clientXs: number[]) {
+    const [from, ...to] = clientXs;
+    if (from === undefined) throw new Error("drag needs a starting position");
+    const thread = container.querySelector(".chronographia-thread");
+    if (!thread) throw new Error("No Thread rendered");
+    thread.dispatchEvent(pointer("pointerdown", from));
+    for (const x of to) thread.dispatchEvent(pointer("pointermove", x));
+    thread.dispatchEvent(pointer("pointerup", to.at(-1) ?? from));
+  }
+
+  it("rejects time bounds with an invalid date, or that do not start before they end", () => {
+    const at = new Date("1930-01-01T00:00:00Z");
+    expect(() =>
+      mount(scriptedDataSource().dataSource, {
+        timeBounds: { start: new Date("not a date"), end: timeBounds.end },
+      }),
+    ).toThrow(/timeBounds.*valid dates/);
+    expect(() =>
+      mount(scriptedDataSource().dataSource, { timeBounds: { start: at, end: at } }),
+    ).toThrow(/timeBounds.*start.*before.*end/);
+  });
+
+  it("rejects time bounds beyond the supported time range", () => {
+    // JS Date's own limits, a little beyond the whole years the Timeline supports.
+    for (const bounds of [
+      { start: new Date(-8.64e15), end: timeBounds.end },
+      { start: timeBounds.start, end: new Date(8.64e15) },
+    ]) {
+      expect(() => mount(scriptedDataSource().dataSource, { timeBounds: bounds })).toThrow(
+        /timeBounds.*supported time range/,
+      );
+    }
+  });
+
+  it("accepts time bounds that are the whole supported time range", () => {
+    const supported = {
+      start: new Date("-271820-01-01T00:00:00Z"),
+      end: new Date("+275760-01-01T00:00:00Z"),
+    };
+    expect(() => mount(scriptedDataSource().dataSource, { timeBounds: supported })).not.toThrow();
+  });
+
+  it("rejects a visible range that does not lie within the time bounds", () => {
+    for (const visibleRange of [
+      { start: new Date("1929-12-31T00:00:00Z"), end: new Date("1950-01-01T00:00:00Z") },
+      { start: new Date("1940-01-01T00:00:00Z"), end: new Date("1960-01-02T00:00:00Z") },
+    ]) {
+      expect(() => mount(scriptedDataSource().dataSource, { timeBounds, visibleRange })).toThrow(
+        /visibleRange.*timeBounds/,
+      );
+    }
+  });
+
+  it("rejects a visible range beyond the supported time range when no time bounds are set", () => {
+    const visibleRange = { start: new Date(-8.64e15), end: new Date("-100000-01-01T00:00:00Z") };
+    expect(() =>
+      mount(scriptedDataSource().dataSource, {
+        visibleRange,
+        zoomBounds: { minDurationMs: day, maxDurationMs: 2 * 8.64e15 },
+      }),
+    ).toThrow(/visibleRange.*supported time range/);
+  });
+
+  it("accepts a visible range that fills the time bounds", () => {
+    expect(() =>
+      mount(scriptedDataSource().dataSource, { timeBounds, visibleRange: timeBounds }),
+    ).not.toThrow();
+  });
+
+  it("stops panning at the start of the time bounds", async () => {
+    await mountWithSpitfire();
+
+    // Dragging right would reveal 1929, before the bounds start.
+    drag(100, 136.5);
+
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo((2255 / 7305) * 100, 6);
   });
 });
