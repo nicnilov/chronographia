@@ -15,6 +15,7 @@
     "format:check": "biome format",
     "dev": "pnpm --filter @chronographia/dev dev",
     "dev:server": "pnpm --filter @chronographia/dev-server dev",
+    "dev:panes": "scripts/dev-panes.sh",
     "prepare": "lefthook install"
   },
   "devDependencies": {
