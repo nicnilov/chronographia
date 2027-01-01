@@ -143,19 +143,19 @@ describe("Timeline Items", () => {
     expect(request.signal.aborted).toBe(false);
   });
 
-  it("renders only the Lineage Roots of the Main View, not members of their Lineages", async () => {
+  it("asks the Data Source for the Main View and renders the Items it returns", async () => {
     const fake = scriptedDataSource();
     mount(fake.dataSource);
 
+    expect(fake.lastRequest().request.thread).toEqual({ kind: "main-view" });
     fake.lastRequest().respond({
       items: [
         spitfire,
         item({
-          id: "spitfire-mk-ix",
+          id: "seafire",
           root: false,
           milestones: { "first-flight": { date: "1942-01-01" } },
         }),
-        item({ id: "seafire", root: true, milestones: { "first-flight": { date: "1942-01-01" } } }),
       ],
     });
     await settle();

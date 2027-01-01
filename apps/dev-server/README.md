@@ -67,7 +67,7 @@ A Lineage request with no `lineageRelation`, or whose `lineage` is an Item that 
 
 #### Lineages in the dataset
 
-Every Item carries `root`: `true` for a Lineage Root, `false` for an Item that is only a member of another Lineage. The Item schema is strict (ADR-0004), so the flag is stored and served on Roots too. An entry in `src/sample-dataset.ts` may leave it out for a Root: `declareItem`, which adds each entry to the dataset, writes it out as `root: true`. That is the only place it defaults. The server serves Items as stored and never fills `root` in per request, so an Item in a given `dataset` without `root` is not a Lineage Root.
+Every Item carries `root`: `true` for a Lineage Root, `false` for an Item that is only a member of another Lineage. The Item schema is strict (ADR-0004), so the flag is stored and served on Roots too. An Item to insert in `src/sample-dataset.ts` may leave it out for a Root: `insertItem`, which inserts each one into the dataset, writes it out as `root: true`. That is the only place it defaults. The server serves Items as stored and never fills `root` in per request, so an Item in a given `dataset` without `root` is not a Lineage Root.
 
 Relations live in `sampleRelations` in `src/sample-dataset.ts`. They define Lineages but aren't served yet. The dataset has these Lineages along `variant-of`:
 
@@ -80,7 +80,7 @@ The Tu-104 is `derived-from` the Tu-16, so it doesn't join a Lineage along `vari
 
 ## The dataset is checked when it is written
 
-The sample dataset declares its Milestone kinds as `sampleMilestoneKinds` in `src/sample-dataset.ts`. Every sample entry is typed against them, so `pnpm typecheck` checks the dataset. The server serves it unchecked (ADR-0003). To add a Milestone kind, declare it there and on the dev page's Timeline. `pnpm typecheck` fails until the two lists hold the same kinds.
+The sample dataset declares its Milestone kinds as `sampleMilestoneKinds` in `src/sample-dataset.ts`. Every sample Item to insert is typed against them, so `pnpm typecheck` checks the dataset. The server serves it unchecked (ADR-0003). To add a Milestone kind, declare it there and on the dev page's Timeline. `pnpm typecheck` fails until the two lists hold the same kinds.
 
 ## Latency
 

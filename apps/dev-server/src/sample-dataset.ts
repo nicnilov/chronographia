@@ -20,20 +20,21 @@ export type SampleMilestoneKind = (typeof sampleMilestoneKinds)[number];
 
 /**
  * An Item as a dataset author writes it, with Milestones of the declared kinds `Kind`. `root` may
- * be left out on a Lineage Root: `declareItem` writes it out as `true` when the entry is added
+ * be left out on a Lineage Root: `insertItem` writes it out as `true` when the Item is inserted
  * (ADR-0004). Give `root: false` for an Item that is only a member of another Lineage.
  */
-export type DatasetEntry<Kind extends string = string> = Omit<Item<Kind>, "root"> & {
+export type ItemToInsert<Kind extends string = string> = Omit<Item<Kind>, "root"> & {
   readonly root?: boolean;
 };
 
 /**
- * Adds an entry to a dataset as the Item the dev server stores and serves, with `root` always
- * written out: an entry that leaves it out is a Lineage Root (ADR-0004). This is the only place
- * `root` defaults to `true`; the server serves Items as stored and never fills it in per request.
+ * Inserts an Item to insert as the Item the dev server stores and serves, with `root` always
+ * written out: an Item to insert that leaves it out is a Lineage Root (ADR-0004). This is the only
+ * place `root` defaults to `true`; the server serves Items as stored and never fills it in per
+ * request.
  */
-export function declareItem<Kind extends string>(entry: DatasetEntry<Kind>): Item<Kind> {
-  return { ...entry, root: entry.root ?? true };
+function insertItem<Kind extends string>(item: ItemToInsert<Kind>): Item<Kind> {
+  return { ...item, root: item.root ?? true };
 }
 
 /**
@@ -55,7 +56,7 @@ function placeholderImage(title: string): string {
   return `https://placehold.co/320x200?text=${encodeURIComponent(title)}`;
 }
 
-const sampleEntries: readonly DatasetEntry<SampleMilestoneKind>[] = [
+const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
   {
     id: "spitfire",
     title: "Supermarine Spitfire",
@@ -336,7 +337,8 @@ const sampleEntries: readonly DatasetEntry<SampleMilestoneKind>[] = [
 ];
 
 /** The sample Items as stored and served, each with `root` written out. */
-export const sampleItems: readonly Item<SampleMilestoneKind>[] = sampleEntries.map(declareItem);
+export const sampleItems: readonly Item<SampleMilestoneKind>[] =
+  sampleItemsToInsert.map(insertItem);
 
 export const sampleRelations: readonly DatasetRelation[] = [
   { from: "spitfire-mk-ix", to: "spitfire", kind: "variant-of" },

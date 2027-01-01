@@ -27,6 +27,17 @@ async function getItems(baseUrl: string, params: Params) {
   return { status: response.status, ids: body.items?.map((item) => item.id), body };
 }
 
+/** The Main View and the MiG-21's Lineage of `variant-of` versions, fetched separately. */
+async function getMainViewAndMigLineage(baseUrl: string) {
+  const mainView = await getItems(baseUrl, {});
+  const lineage = await getItems(baseUrl, { lineage: "mig-21", lineageRelation: "variant-of" });
+  return {
+    mainView,
+    lineage,
+    items: [...(mainView.body.items ?? []), ...(lineage.body.items ?? [])],
+  };
+}
+
 afterEach(async () => {
   const started = server;
   server = undefined;
@@ -99,10 +110,9 @@ describe("dev server", () => {
   });
 
   it("writes out root on every Item it serves, true on a Root and false on a member", async () => {
-    const mainView = await getItems(baseUrl, {});
-    const lineage = await getItems(baseUrl, { lineage: "mig-21", lineageRelation: "variant-of" });
+    const { mainView, lineage, items } = await getMainViewAndMigLineage(baseUrl);
 
-    for (const item of [...(mainView.body.items ?? []), ...(lineage.body.items ?? [])]) {
+    for (const item of items) {
       expect(item).toHaveProperty("root", expect.any(Boolean));
     }
     expect(mainView.body.items?.find((item) => item.id === "spitfire")).toHaveProperty(
@@ -120,9 +130,7 @@ describe("dev server", () => {
 
   it("serves Items with and without a development start and a first flight", async () => {
     // The MiG-21bis has neither, and is only a member of the MiG-21's Lineage.
-    const mainView = await getItems(baseUrl, {});
-    const lineage = await getItems(baseUrl, { lineage: "mig-21", lineageRelation: "variant-of" });
-    const items = [...(mainView.body.items ?? []), ...(lineage.body.items ?? [])];
+    const { items } = await getMainViewAndMigLineage(baseUrl);
 
     const present = items.map((item) => ({
       developmentStart: "development-start" in item.milestones,

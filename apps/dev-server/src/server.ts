@@ -4,13 +4,13 @@ import { type Item, placementTime, type ThreadWindow, type TimeRange } from "@ch
 // Relative imports use ".ts": Node runs these files directly via type stripping, with no compile step.
 import {
   type Dataset,
-  type DatasetEntry,
+  type ItemToInsert,
   type DatasetRelation,
   type SampleMilestoneKind,
   sampleDataset,
 } from "./sample-dataset.ts";
 
-export type { Dataset, DatasetEntry, DatasetRelation, SampleMilestoneKind };
+export type { Dataset, ItemToInsert, DatasetRelation, SampleMilestoneKind };
 
 export interface DevServerOptions {
   /**
