@@ -1,3 +1,4 @@
+import type { IntervalMs } from "./interval.ts";
 import type { TimeBoundsMs } from "./time-model.ts";
 import type { VisibleRange } from "./visible-range.ts";
 
@@ -20,6 +21,9 @@ function windowLengthMs(durationMs: number): number {
  * Keeps track of the stretches of a Thread's time that have been asked for, and works out which
  * windows to ask for next as the visible range moves. It never forgets a stretch, so nothing is
  * asked for twice.
+ *
+ * A stretch of the visible range not asked for yet, or asked for and not yet answered, is where
+ * a Gap will be drawn (#23).
  */
 export interface WindowTracker {
   /**
@@ -27,17 +31,17 @@ export interface WindowTracker {
    * of the windows the range overlaps that have not been asked for, each stretch whole, in time
    * order. They are taken as asked for.
    */
-  windowsToLoad(range: VisibleRange): TimeBoundsMs[];
+  windowsToLoad(range: VisibleRange): IntervalMs[];
 }
 
 export function createWindowTracker(timeBounds: TimeBoundsMs): WindowTracker {
   /** The stretches asked for, in time order, none overlapping or touching another. */
-  let askedFor: TimeBoundsMs[] = [];
+  let askedFor: IntervalMs[] = [];
 
   /** Adds a stretch to `askedFor`, merging it with those it overlaps or touches. */
-  function markAskedFor(stretch: TimeBoundsMs): void {
+  function markAskedFor(stretch: IntervalMs): void {
     let { startMs, endMs } = stretch;
-    const kept: TimeBoundsMs[] = [];
+    const kept: IntervalMs[] = [];
     for (const asked of askedFor) {
       if (asked.endMs < startMs || asked.startMs > endMs) kept.push(asked);
       else {
@@ -50,8 +54,8 @@ export function createWindowTracker(timeBounds: TimeBoundsMs): WindowTracker {
   }
 
   /** The parts of `stretch` not yet asked for, in time order. */
-  function notAskedFor(stretch: TimeBoundsMs): TimeBoundsMs[] {
-    const parts: TimeBoundsMs[] = [];
+  function notAskedFor(stretch: IntervalMs): IntervalMs[] {
+    const parts: IntervalMs[] = [];
     let fromMs = stretch.startMs;
     for (const asked of askedFor) {
       if (asked.endMs <= fromMs) continue;
@@ -67,7 +71,7 @@ export function createWindowTracker(timeBounds: TimeBoundsMs): WindowTracker {
     windowsToLoad({ startMs, durationMs }) {
       const lengthMs = windowLengthMs(durationMs);
       // The windows the range overlaps, together, kept within the time bounds.
-      const covering: TimeBoundsMs = {
+      const covering: IntervalMs = {
         startMs: Math.max(timeBounds.startMs, Math.floor(startMs / lengthMs) * lengthMs),
         endMs: Math.min(timeBounds.endMs, Math.ceil((startMs + durationMs) / lengthMs) * lengthMs),
       };

@@ -633,6 +633,6 @@ describe("dev server request log", () => {
     expect(lines[0]).toContain(
       "GET /items?from=1940-01-01T00:00:00.000Z&to=1945-01-01T00:00:00.000Z&milestoneKind=first-flight",
     );
-    expect(lines[0]).toContain("200");
+    expect(lines[0]).toMatch(/ -> 200$/);
   });
 });
