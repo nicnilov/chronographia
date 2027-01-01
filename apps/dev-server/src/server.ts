@@ -113,7 +113,10 @@ function parseLineageQuery(searchParams: URLSearchParams): LineageQuery | Invali
   if (rootId === null) return undefined;
   const lineageRelationKinds = searchParams.getAll("lineageRelation");
   if (lineageRelationKinds.length === 0) {
-    return { error: "a Lineage needs at least one Lineage Relation kind" };
+    return {
+      error:
+        "a Lineage request needs at least one lineageRelation parameter, such as lineageRelation=variant-of",
+    };
   }
   return { rootId, lineageRelationKinds };
 }

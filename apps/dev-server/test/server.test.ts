@@ -299,6 +299,16 @@ describe("dev server Lineage queries", () => {
     expect(result.status).toBe(status);
     expect(result.body).toMatchObject({ error: expect.any(String) });
   });
+
+  it("names the missing parameter when a Lineage request has no lineageRelation", async () => {
+    const result = await lineage({ lineage: "spitfire" });
+
+    expect(result.status).toBe(400);
+    expect(result.body).toEqual({
+      error:
+        "a Lineage request needs at least one lineageRelation parameter, such as lineageRelation=variant-of",
+    });
+  });
 });
 
 describe("dev server Lineage queries over a given graph", () => {
