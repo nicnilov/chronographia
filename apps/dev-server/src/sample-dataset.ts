@@ -2,8 +2,27 @@ import type { HistoricalDate, Item } from "@chronographia/core";
 
 // A small sample aviation dataset of real aircraft. Dates are plain calendar dates for now;
 // where only the year or month is known, the first day of it stands in until Historical
-// Dates gain a precision. Later tickets add Relations, Tags, `root` flags, Item Details and
-// Lineages.
+// Dates gain a precision. Later tickets add Tags and Item Details, and serve Relations.
+
+/**
+ * An Item as the dev server holds it. `root` is false for an Item that is only a member of
+ * another Lineage; without it, the Item is a Lineage Root. It moves into the core package's Item
+ * when the library starts using it.
+ */
+export interface DatasetItem extends Item {
+  readonly root?: boolean;
+}
+
+/**
+ * A Relation as the dev server holds it: `from` relates to `to` as `kind` says. For a Lineage
+ * Relation such as variant-of, `from` is the member and `to` the Item it derives from, so a
+ * Lineage grows from a Root along Relations that point to it. Relations are not served yet.
+ */
+export interface DatasetRelation {
+  readonly from: string;
+  readonly to: string;
+  readonly kind: string;
+}
 
 function on(date: string): HistoricalDate {
   return { date };
@@ -13,7 +32,7 @@ function placeholderImage(title: string): string {
   return `https://placehold.co/320x200?text=${encodeURIComponent(title)}`;
 }
 
-export const sampleItems: readonly Item[] = [
+export const sampleItems: readonly DatasetItem[] = [
   {
     id: "spitfire",
     title: "Supermarine Spitfire",
@@ -27,6 +46,39 @@ export const sampleItems: readonly Item[] = [
     },
   },
   {
+    id: "spitfire-mk-ix",
+    title: "Spitfire Mk IX",
+    imageUrl: placeholderImage("Spitfire Mk IX"),
+    description: "Spitfire with a two-stage Merlin, rushed into service to match the Fw 190.",
+    root: false,
+    milestones: {
+      "first-flight": on("1942-01-01"),
+      "service-entry": on("1942-07-01"),
+    },
+  },
+  {
+    id: "spitfire-mk-xiv",
+    title: "Spitfire Mk XIV",
+    imageUrl: placeholderImage("Spitfire Mk XIV"),
+    description: "Griffon-engined Spitfire, fast enough to catch V-1 flying bombs.",
+    root: false,
+    milestones: {
+      "first-flight": on("1943-01-01"),
+      "service-entry": on("1944-01-01"),
+    },
+  },
+  {
+    id: "spitfire-f-24",
+    title: "Spitfire F Mk 24",
+    imageUrl: placeholderImage("Spitfire F Mk 24"),
+    description: "The last Spitfire version, with a redesigned wing and a larger fuel load.",
+    root: false,
+    milestones: {
+      "first-flight": on("1946-01-01"),
+    },
+  },
+  {
+    // A Lineage Root of its own, and also a member of the Spitfire's Lineage.
     id: "seafire",
     title: "Supermarine Seafire",
     imageUrl: placeholderImage("Supermarine Seafire"),
@@ -35,6 +87,26 @@ export const sampleItems: readonly Item[] = [
       "first-flight": on("1942-01-01"),
       "service-entry": on("1942-06-01"),
       retired: on("1954-01-01"),
+    },
+  },
+  {
+    id: "seafire-f-xv",
+    title: "Seafire F Mk XV",
+    imageUrl: placeholderImage("Seafire F Mk XV"),
+    description: "Griffon-engined Seafire, too late for the war against Japan.",
+    root: false,
+    milestones: {
+      "first-flight": on("1944-01-01"),
+    },
+  },
+  {
+    id: "seafire-f-47",
+    title: "Seafire F Mk 47",
+    imageUrl: placeholderImage("Seafire F Mk 47"),
+    description: "The final Seafire, with folding wings and contra-rotating propellers.",
+    root: false,
+    milestones: {
+      "first-flight": on("1946-01-01"),
     },
   },
   {
@@ -108,6 +180,7 @@ export const sampleItems: readonly Item[] = [
     title: "MiG-21bis",
     imageUrl: placeholderImage("MiG-21bis"),
     description: "Final and most numerous production version of the MiG-21.",
+    root: false,
     milestones: {
       "service-entry": on("1972-01-01"),
     },
@@ -129,6 +202,7 @@ export const sampleItems: readonly Item[] = [
     title: "F-4E Phantom II",
     imageUrl: placeholderImage("F-4E Phantom II"),
     description: "Version of the F-4 with an internal gun, shaped by combat over Vietnam.",
+    root: false,
     milestones: {
       "first-flight": on("1967-06-30"),
       "service-entry": on("1967-10-01"),
@@ -203,3 +277,24 @@ export const sampleItems: readonly Item[] = [
     },
   },
 ];
+
+export const sampleRelations: readonly DatasetRelation[] = [
+  { from: "spitfire-mk-ix", to: "spitfire", kind: "variant-of" },
+  { from: "spitfire-mk-xiv", to: "spitfire", kind: "variant-of" },
+  { from: "spitfire-f-24", to: "spitfire", kind: "variant-of" },
+  { from: "seafire", to: "spitfire", kind: "variant-of" },
+  { from: "seafire-f-xv", to: "seafire", kind: "variant-of" },
+  { from: "seafire-f-47", to: "seafire", kind: "variant-of" },
+  { from: "mig-21bis", to: "mig-21", kind: "variant-of" },
+  { from: "f-4e", to: "f-4", kind: "variant-of" },
+  // The Tu-104 airliner is a type of its own, derived from the Tu-16 bomber.
+  { from: "tu-104", to: "tu-16", kind: "derived-from" },
+];
+
+/** The Items served and the Relations between them. */
+export interface Dataset {
+  readonly items: readonly DatasetItem[];
+  readonly relations: readonly DatasetRelation[];
+}
+
+export const sampleDataset: Dataset = { items: sampleItems, relations: sampleRelations };

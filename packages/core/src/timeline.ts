@@ -71,6 +71,14 @@ export function createTimeline(options: TimelineOptions): Timeline {
 
   const card = createCardPopup(root);
 
+  // Items are placed in percent, so they follow a resize by themselves, but how many ticks fit
+  // depends on the width. This also draws the ticks for a Timeline mounted before it had one.
+  const resizeObserver =
+    typeof ResizeObserver === "undefined"
+      ? undefined
+      : new ResizeObserver(() => axis.render(range));
+  resizeObserver?.observe(root);
+
   /** Moves the axis, the drawn Items and an open Card to a new visible range. */
   function moveTo(newRange: VisibleRange): void {
     range = newRange;
@@ -113,6 +121,7 @@ export function createTimeline(options: TimelineOptions): Timeline {
     destroy() {
       controller.abort();
       card.close();
+      resizeObserver?.disconnect();
       root.remove();
     },
   };

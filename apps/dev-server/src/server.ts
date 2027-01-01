@@ -2,7 +2,14 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { setTimeout as delay } from "node:timers/promises";
 import { type Item, placementTime, type ThreadWindow, type TimeRange } from "@chronographia/core";
 // Relative imports use ".ts": Node runs these files directly via type stripping, with no compile step.
-import { sampleItems } from "./sample-dataset.ts";
+import {
+  type Dataset,
+  type DatasetItem,
+  type DatasetRelation,
+  sampleDataset,
+} from "./sample-dataset.ts";
+
+export type { Dataset, DatasetItem, DatasetRelation };
 
 export interface DevServerOptions {
   /**
@@ -10,8 +17,11 @@ export interface DevServerOptions {
    * A request's `latency` query parameter overrides it for that request.
    */
   latencyMs?: number;
-  /** The Items served, in dataset order. Defaults to the sample aviation dataset. */
-  items?: readonly Item[];
+  /**
+   * The Items served, in dataset order, and the Relations between them, which Lineages are worked
+   * out from. Defaults to the sample aviation dataset.
+   */
+  dataset?: Dataset;
 }
 
 function sendJson(response: ServerResponse, status: number, body: unknown): void {
@@ -37,8 +47,8 @@ interface WindowQuery {
   readonly placementMilestones: readonly string[];
 }
 
-/** Why a windowed query was rejected. */
-interface InvalidWindowQuery {
+/** Why a query was rejected. */
+interface InvalidQuery {
   readonly error: string;
 }
 
@@ -54,12 +64,10 @@ function parseBound(value: string): Date | undefined {
 
 /**
  * Reads a windowed query from `from`, `to` and repeated `placement` parameters. Returns
- * undefined when the request names no window, so all Items are served, and an
- * InvalidWindowQuery when the window or the Placement Milestone list is missing or invalid.
+ * undefined when the request names no window, so the whole Thread is served, and an
+ * InvalidQuery when the window or the Placement Milestone list is missing or invalid.
  */
-function parseWindowQuery(
-  searchParams: URLSearchParams,
-): WindowQuery | InvalidWindowQuery | undefined {
+function parseWindowQuery(searchParams: URLSearchParams): WindowQuery | InvalidQuery | undefined {
   const from = searchParams.get("from");
   const to = searchParams.get("to");
   if (from === null && to === null) return undefined;
@@ -88,8 +96,111 @@ function itemsWithin(items: readonly Item[], { window, placementMilestones }: Wi
   });
 }
 
+/** A request for one Lineage. */
+interface LineageQuery {
+  /** The id of the Lineage Root. */
+  readonly rootId: string;
+  /** The Relation kinds the Timeline treats as Lineage Relations. */
+  readonly lineageRelationKinds: readonly string[];
+}
+
+/**
+ * Reads a Lineage query from `lineage` and repeated `lineageRelation` parameters. Returns
+ * undefined when the request names no Lineage, so the Thread is the whole dataset.
+ */
+function parseLineageQuery(searchParams: URLSearchParams): LineageQuery | InvalidQuery | undefined {
+  const rootId = searchParams.get("lineage");
+  if (rootId === null) return undefined;
+  const lineageRelationKinds = searchParams.getAll("lineageRelation");
+  if (lineageRelationKinds.length === 0) {
+    return {
+      error:
+        "a Lineage request needs at least one lineageRelation parameter, such as lineageRelation=variant-of",
+    };
+  }
+  return { rootId, lineageRelationKinds };
+}
+
+/** An Item is a Lineage Root unless its data says it is only a member of another Lineage. */
+function isLineageRoot(item: DatasetItem): boolean {
+  return item.root !== false;
+}
+
+/**
+ * The ids of the Items in the Lineage: its Root and everything reachable from it along Lineage
+ * Relations, from the Item a Relation points to (`to`) to the one it points from (`from`). Other
+ * Lineage Roots reached are included, but the traversal doesn't continue past them. Each Item is
+ * visited once, so shared members and cycles are harmless.
+ *
+ * Lineage Relation kinds are treated as directed, whatever direction the dataset declares for
+ * them: the traversal never goes from a Relation's `from` to its `to`.
+ */
+function lineageOf(
+  itemsById: ReadonlyMap<string, DatasetItem>,
+  relations: readonly DatasetRelation[],
+  { rootId, lineageRelationKinds }: LineageQuery,
+): Set<string> {
+  const kinds = new Set(lineageRelationKinds);
+  const membersOf = new Map<string, DatasetItem[]>();
+  for (const relation of relations) {
+    const member = itemsById.get(relation.from);
+    if (!kinds.has(relation.kind) || member === undefined) continue;
+    const members = membersOf.get(relation.to) ?? [];
+    members.push(member);
+    membersOf.set(relation.to, members);
+  }
+
+  const lineage = new Set([rootId]);
+  const toVisit = [rootId];
+  for (let id = toVisit.pop(); id !== undefined; id = toVisit.pop()) {
+    for (const member of membersOf.get(id) ?? []) {
+      if (lineage.has(member.id)) continue;
+      lineage.add(member.id);
+      // Reached another Lineage Root: it belongs to this Lineage, but its members don't.
+      if (!isLineageRoot(member)) toVisit.push(member.id);
+    }
+  }
+  return lineage;
+}
+
+/** What `/items` answers with: the Items served, or why the request failed. */
+type ItemsResult = { readonly items: readonly DatasetItem[] } | (InvalidQuery & { status: number });
+
+/**
+ * The Items of a Thread: a whole Lineage, or without one every Item, narrowed to a window if
+ * given. A Lineage's Root is always served, wherever it is placed.
+ */
+function threadItems(dataset: Dataset, searchParams: URLSearchParams): ItemsResult {
+  const windowQuery = parseWindowQuery(searchParams);
+  if (windowQuery !== undefined && "error" in windowQuery) {
+    return { status: 400, error: windowQuery.error };
+  }
+  const lineageQuery = parseLineageQuery(searchParams);
+  if (lineageQuery !== undefined && "error" in lineageQuery) {
+    return { status: 400, error: lineageQuery.error };
+  }
+
+  let thread = dataset.items;
+  let rootItem: DatasetItem | undefined;
+  if (lineageQuery !== undefined) {
+    const itemsById = new Map(dataset.items.map((item) => [item.id, item]));
+    rootItem = itemsById.get(lineageQuery.rootId);
+    if (rootItem === undefined) return { status: 404, error: `no Item "${lineageQuery.rootId}"` };
+    if (!isLineageRoot(rootItem)) {
+      return { status: 400, error: `"${lineageQuery.rootId}" is not a Lineage Root` };
+    }
+    const ids = lineageOf(itemsById, dataset.relations, lineageQuery);
+    thread = dataset.items.filter((item) => ids.has(item.id));
+  }
+
+  // Without a window, the whole Thread is served.
+  if (windowQuery === undefined) return { items: thread };
+  const itemsInWindow = new Set(itemsWithin(thread, windowQuery));
+  return { items: thread.filter((item) => itemsInWindow.has(item) || item === rootItem) };
+}
+
 function route(
-  items: readonly Item[],
+  dataset: Dataset,
   request: IncomingMessage,
   response: ServerResponse,
   pathname: string,
@@ -101,14 +212,13 @@ function route(
   }
 
   if (request.method === "GET" && pathname === "/items") {
-    const query = parseWindowQuery(searchParams);
-    if (query !== undefined && "error" in query) {
-      sendJson(response, 400, { error: query.error });
+    const result = threadItems(dataset, searchParams);
+    if ("error" in result) {
+      sendJson(response, result.status, { error: result.error });
       return;
     }
-    // The body is exactly the ThreadWindow a Data Source answers with. Without a window, every
-    // Item is served.
-    const body: ThreadWindow = { items: query === undefined ? items : itemsWithin(items, query) };
+    // The body is exactly the ThreadWindow a Data Source answers with.
+    const body: ThreadWindow = { items: result.items };
     sendJson(response, 200, body);
     return;
   }
@@ -118,13 +228,13 @@ function route(
 
 export function createDevServer(options: DevServerOptions = {}) {
   const latencyMs = options.latencyMs ?? 0;
-  const items = options.items ?? sampleItems;
+  const dataset = options.dataset ?? sampleDataset;
 
   return createServer(async (request, response) => {
     const { pathname, searchParams } = new URL(request.url ?? "/", "http://localhost");
     const requestLatencyMs = parseLatency(searchParams.get("latency")) ?? latencyMs;
 
     if (requestLatencyMs > 0) await delay(requestLatencyMs);
-    route(items, request, response, pathname, searchParams);
+    route(dataset, request, response, pathname, searchParams);
   });
 }

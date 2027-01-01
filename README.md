@@ -65,6 +65,28 @@ The no-fallback rule follows the spec's wording, "the first one an Item has deci
 
 `placementTime(item, placementMilestones)` from `@chronographia/core` applies these rules to one Item. A Data Source that answers windowed requests can use it to choose the Items within a window just as the Timeline places them. The dev server does: see `apps/dev-server/README.md`.
 
+## Styling the axis
+
+The axis marks time in two rows: minor ticks at every step (days, months, years...) and major ticks naming the larger unit they fall in (the month above a row of days, the year above a row of months). `@chronographia/core` ships no stylesheet. It sets only what positioning needs, `position: relative` on the axis and `position: absolute` with a `left` on each tick, and leaves everything else to the host page. Without host CSS the two rows sit on top of each other and their labels overlap, so give the axis a height and put one row at the top and the other at the bottom:
+
+| Class | Element |
+| --- | --- |
+| `chronographia-axis` | The axis |
+| `chronographia-axis-row`, with `chronographia-axis-row-minor` or `chronographia-axis-row-major` | A row of ticks |
+| `chronographia-axis-tick`, with `chronographia-axis-tick-minor` or `chronographia-axis-tick-major` | A tick |
+| `chronographia-axis-label` | The label inside a tick |
+
+```css
+.chronographia-axis { height: 2.6rem; font-size: 0.7rem; }
+.chronographia-axis-tick { white-space: nowrap; padding-left: 2px; }
+.chronographia-axis-tick-minor { bottom: 0; height: 1.2rem; border-left: 1px solid #bbb; }
+.chronographia-axis-tick-major { top: 0; height: 1.4rem; border-left: 1px solid #555; font-weight: 600; }
+```
+
+The dev page's `apps/dev/index.html` has a fuller example.
+
+Known limit: the axis does not measure labels. It estimates a label's width from its character count, at 0.6 em a character plus a 1 em gap, in the axis's computed font size. That fits digits and short month names in common fonts, but in a noticeably wider font, or with wider letter spacing, neighbouring labels can still touch.
+
 ## Publishing
 
 Publish `@chronographia/core` with `pnpm publish`, never `npm publish`. pnpm applies `publishConfig.exports`, which drops the dev-only `source` export; npm would ship it pointing at `src`, which is not in the published package.

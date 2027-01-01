@@ -13,12 +13,19 @@ export interface ZoomBounds {
   readonly maxDurationMs: number;
 }
 
+/** A fraction of the visible range's width as a CSS percentage. */
+export function percentOf(fraction: number): string {
+  // Fixed-point, because a tiny fraction such as 5e-10 would otherwise print in exponent form,
+  // which not every CSS parser accepts.
+  return `${(fraction * 100).toFixed(10)}%`;
+}
+
 /** Where a point in time sits across the visible range, in percent. */
 export function percentAt(range: VisibleRange, timeMs: number): string {
-  return `${((timeMs - range.startMs) / range.durationMs) * 100}%`;
+  return percentOf((timeMs - range.startMs) / range.durationMs);
 }
 
 /** How far a point in time sits before the end of the visible range, in percent. */
 export function percentBeforeEnd(range: VisibleRange, timeMs: number): string {
-  return `${((range.startMs + range.durationMs - timeMs) / range.durationMs) * 100}%`;
+  return percentOf((range.startMs + range.durationMs - timeMs) / range.durationMs);
 }
