@@ -1073,16 +1073,12 @@ describe("Cards", () => {
     milestones: { "first-flight": { date: "1935-11-06" } },
   });
 
-  async function mountWithItems(...items: Item[]) {
-    return mountWithCardRenderer(undefined, ...items);
-  }
-
-  async function mountWithCardRenderer(
-    renderCard: TimelineOptions["renderCard"],
-    ...items: Item[]
+  async function mountWithItems(
+    items: readonly Item[],
+    options: { renderCard?: TimelineOptions["renderCard"] } = {},
   ) {
     const fake = scriptedDataSource();
-    mount(fake.dataSource, { renderCard });
+    mount(fake.dataSource, options);
     fake.lastRequest().respond({ items });
     await settle();
     return fake;
@@ -1115,7 +1111,7 @@ describe("Cards", () => {
   }
 
   it("opens a Card showing the clicked Item's title, image and short description", async () => {
-    await mountWithItems(spitfire, hurricane);
+    await mountWithItems([spitfire, hurricane]);
 
     click(renderedItem("spitfire"));
 
@@ -1130,7 +1126,7 @@ describe("Cards", () => {
   });
 
   it("replaces an open Card when another Item is clicked", async () => {
-    await mountWithItems(spitfire, hurricane);
+    await mountWithItems([spitfire, hurricane]);
     click(renderedItem("spitfire"));
 
     click(renderedItem("hurricane"));
@@ -1141,7 +1137,7 @@ describe("Cards", () => {
   });
 
   it("closes the Card through its close control", async () => {
-    await mountWithItems(spitfire);
+    await mountWithItems([spitfire]);
     click(renderedItem("spitfire"));
 
     const close = openCard().querySelector<HTMLButtonElement>("button.chronographia-card-close");
@@ -1153,7 +1149,7 @@ describe("Cards", () => {
   });
 
   it("closes the Card when the viewer presses Escape", async () => {
-    await mountWithItems(spitfire);
+    await mountWithItems([spitfire]);
     click(renderedItem("spitfire"));
 
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -1162,7 +1158,7 @@ describe("Cards", () => {
   });
 
   it("keeps the Card open when the viewer presses another key", async () => {
-    await mountWithItems(spitfire);
+    await mountWithItems([spitfire]);
     click(renderedItem("spitfire"));
 
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
@@ -1171,7 +1167,7 @@ describe("Cards", () => {
   });
 
   it("closes the Card on a click outside the Timeline", async () => {
-    await mountWithItems(spitfire);
+    await mountWithItems([spitfire]);
     click(renderedItem("spitfire"));
 
     click(document.body);
@@ -1180,7 +1176,7 @@ describe("Cards", () => {
   });
 
   it("closes the Card on a click on the Timeline away from any Item", async () => {
-    await mountWithItems(spitfire);
+    await mountWithItems([spitfire]);
     click(renderedItem("spitfire"));
 
     click(container.querySelector(".chronographia-thread") ?? container);
@@ -1189,7 +1185,7 @@ describe("Cards", () => {
   });
 
   it("keeps the Card open on a click inside it", async () => {
-    await mountWithItems(spitfire);
+    await mountWithItems([spitfire]);
     click(renderedItem("spitfire"));
 
     click(openCard().querySelector(".chronographia-card-description") ?? container);
@@ -1198,7 +1194,7 @@ describe("Cards", () => {
   });
 
   it("does not open a Card when a drag starts on an Item", async () => {
-    await mountWithItems(spitfire);
+    await mountWithItems([spitfire]);
     const target = renderedItem("spitfire");
 
     target.dispatchEvent(pointer("pointerdown", 100));
@@ -1213,7 +1209,7 @@ describe("Cards", () => {
   });
 
   it("keeps the Card open when the viewer drags the Timeline", async () => {
-    await mountWithItems(spitfire);
+    await mountWithItems([spitfire]);
     click(renderedItem("spitfire"));
     const thread = container.querySelector(".chronographia-thread") ?? container;
 
@@ -1226,7 +1222,7 @@ describe("Cards", () => {
   });
 
   it("opens the Card for an Item clicked while the pointer is captured by the Timeline", async () => {
-    await mountWithItems(spitfire);
+    await mountWithItems([spitfire]);
     const timelineRoot = container.querySelector(".chronographia-timeline");
     if (!timelineRoot) throw new Error("No Timeline rendered");
 
@@ -1243,7 +1239,7 @@ describe("Cards", () => {
       new DOMRect(0, 0, 730.5, 400),
     );
     try {
-      await mountWithItems(spitfire);
+      await mountWithItems([spitfire]);
       click(renderedItem("spitfire"));
       expect(leftPercent(openCard())).toBeCloseTo((2255 / 7305) * 100, 6);
 
@@ -1271,7 +1267,7 @@ describe("Cards", () => {
   }
 
   it("opens the Card towards the middle of the Timeline, so it stays in view", async () => {
-    await mountWithItems(spitfire, meteor);
+    await mountWithItems([spitfire, meteor]);
 
     click(renderedItem("spitfire"));
     // Spitfire sits in the left half, so its Card starts at it and extends to the right.
@@ -1289,7 +1285,7 @@ describe("Cards", () => {
       new DOMRect(0, 0, 730.5, 400),
     );
     try {
-      await mountWithItems(meteor);
+      await mountWithItems([meteor]);
       click(renderedItem("meteor"));
 
       // Dragging left by 36.5 px pans by 365 days.
@@ -1323,7 +1319,7 @@ describe("Cards", () => {
   it("opens the Card below an Item in the top half of the Timeline", async () => {
     layOutItemsAt({ spitfire: 20 });
     try {
-      await mountWithItems(spitfire);
+      await mountWithItems([spitfire]);
       click(renderedItem("spitfire"));
 
       expect(openCard().style.top).toBe("80px");
@@ -1338,7 +1334,7 @@ describe("Cards", () => {
   it("opens the Card above an Item in the bottom half of the Timeline", async () => {
     layOutItemsAt({ spitfire: 300 });
     try {
-      await mountWithItems(spitfire);
+      await mountWithItems([spitfire]);
       click(renderedItem("spitfire"));
 
       expect(openCard().style.bottom).toBe("100px");
@@ -1358,7 +1354,7 @@ describe("Cards", () => {
     `;
     document.head.append(style);
     try {
-      await mountWithItems(spitfire, meteor);
+      await mountWithItems([spitfire, meteor]);
       // Spitfire in the left half and the Meteor in the right, each in the top and then the
       // bottom half: the Card opens in all four directions.
       for (const topPx of [20, 300]) {
@@ -1393,12 +1389,14 @@ describe("Cards", () => {
 
   describe("with a host Card renderer", () => {
     it("shows what the host renders for the clicked Item inside the library's Card", async () => {
-      await mountWithCardRenderer(({ item }) => {
-        const heading = document.createElement("h2");
-        heading.className = "host-card-heading";
-        heading.textContent = `Host card for ${item.title}`;
-        return heading;
-      }, spitfire);
+      await mountWithItems([spitfire], {
+        renderCard: ({ item }) => {
+          const heading = document.createElement("h2");
+          heading.className = "host-card-heading";
+          heading.textContent = `Host card for ${item.title}`;
+          return heading;
+        },
+      });
 
       click(renderedItem("spitfire"));
 
@@ -1410,7 +1408,9 @@ describe("Cards", () => {
     });
 
     it("keeps the library's close control and placement around the host's content", async () => {
-      await mountWithCardRenderer(() => document.createTextNode("Host content"), spitfire);
+      await mountWithItems([spitfire], {
+        renderCard: () => document.createTextNode("Host content"),
+      });
 
       click(renderedItem("spitfire"));
 
@@ -1424,15 +1424,17 @@ describe("Cards", () => {
     });
 
     it("shows several nodes the host returns in a fragment", async () => {
-      await mountWithCardRenderer(({ item }) => {
-        const fragment = document.createDocumentFragment();
-        const first = document.createElement("p");
-        first.textContent = item.id;
-        const second = document.createElement("p");
-        second.textContent = item.description;
-        fragment.append(first, second);
-        return fragment;
-      }, spitfire);
+      await mountWithItems([spitfire], {
+        renderCard: ({ item }) => {
+          const fragment = document.createDocumentFragment();
+          const first = document.createElement("p");
+          first.textContent = item.id;
+          const second = document.createElement("p");
+          second.textContent = item.description;
+          fragment.append(first, second);
+          return fragment;
+        },
+      });
 
       click(renderedItem("spitfire"));
 
@@ -1444,14 +1446,12 @@ describe("Cards", () => {
 
     it("renders the new Item when another Item's Card replaces an open one", async () => {
       const rendered: string[] = [];
-      await mountWithCardRenderer(
-        ({ item }) => {
+      await mountWithItems([spitfire, hurricane], {
+        renderCard: ({ item }) => {
           rendered.push(item.id);
           return document.createTextNode(`Host card for ${item.id}`);
         },
-        spitfire,
-        hurricane,
-      );
+      });
       click(renderedItem("spitfire"));
 
       click(renderedItem("hurricane"));
@@ -1467,7 +1467,7 @@ describe("Cards", () => {
   });
 
   it("removes an open Card when the Timeline is destroyed", async () => {
-    await mountWithItems(spitfire);
+    await mountWithItems([spitfire]);
     click(renderedItem("spitfire"));
 
     timeline?.destroy();

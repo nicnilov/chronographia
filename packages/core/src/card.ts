@@ -7,7 +7,7 @@ import { percentAt, percentBeforeEnd, type VisibleRange } from "./visible-range.
  * additions, such as the Item's Item Details (#17), reach existing renderers without breaking
  * them. `Kind` is the union of the Milestone kinds declared on the Timeline.
  */
-export interface CardRendering<Kind extends string = string> {
+export interface CardRenderInput<Kind extends string = string> {
   /** The Item the Card shows. */
   readonly item: Item<Kind>;
 }
@@ -18,10 +18,10 @@ export interface CardRendering<Kind extends string = string> {
  * control). It may be called again for the same open Card whenever what it is given changes, and
  * each call's result replaces the last, so it should return new nodes every time.
  */
-export type CardRenderer<Kind extends string = string> = (card: CardRendering<Kind>) => Node;
+export type CardRenderer<Kind extends string = string> = (card: CardRenderInput<Kind>) => Node;
 
 /** The default Card renderer: the Item's image, title and short description. */
-function defaultCardContent({ item }: CardRendering, ownerDocument: Document): Node {
+function defaultCardContent({ item }: CardRenderInput, ownerDocument: Document): Node {
   const image = ownerDocument.createElement("img");
   image.className = "chronographia-card-image";
   image.src = item.imageUrl;
@@ -44,11 +44,12 @@ function defaultCardContent({ item }: CardRendering, ownerDocument: Document): N
 /**
  * The Timeline's one Card: a popup showing an Item, placed beside it within `root`. Opening
  * it for another Item replaces what it showed. It closes through its close control, on
- * Escape, and on a click outside `root`; `root` decides what its other clicks do.
+ * Escape, and on a click outside `root`; `root` decides what its other clicks do. `Kind` is the
+ * union of the Milestone kinds declared on the Timeline.
  */
-export interface CardPopup {
+export interface CardPopup<Kind extends string = string> {
   /** Shows the Card for `placed`'s Item, replacing any Card already open. */
-  open(placed: PlacedItem, range: VisibleRange): void;
+  open(placed: PlacedItem<Kind>, range: VisibleRange): void;
   /** Closes the Card, if one is open. */
   close(): void;
   /** Moves an open Card to where its Item sits across the visible range. */
@@ -57,7 +58,10 @@ export interface CardPopup {
    * Moves an open Card to its Item among newly drawn Items, found by id with
    * `placedItemWithId`, or closes it when its Item is no longer drawn.
    */
-  reanchor(placedItemWithId: (id: string) => PlacedItem | undefined, range: VisibleRange): void;
+  reanchor(
+    placedItemWithId: (id: string) => PlacedItem<Kind> | undefined,
+    range: VisibleRange,
+  ): void;
   /**
    * Whether a click on `root` belongs to the open Card: one pressed on `pressedNode` that
    * starts or ends inside the Card. The Card handles such clicks itself.
@@ -72,12 +76,10 @@ export interface CardPopup {
 export function createCardPopup<Kind extends string>(
   root: HTMLElement,
   renderCard?: CardRenderer<Kind>,
-): CardPopup {
+): CardPopup<Kind> {
   const ownerDocument = root.ownerDocument;
-  // The Card only shows Items the Data Source served, which have the declared kinds, so the
-  // host's renderer can take the Items the Card is opened with.
-  const hostRenderer = renderCard as CardRenderer | undefined;
-  const render: CardRenderer = hostRenderer ?? ((card) => defaultCardContent(card, ownerDocument));
+  const render: CardRenderer<Kind> =
+    renderCard ?? ((card) => defaultCardContent(card, ownerDocument));
 
   let shown:
     | {

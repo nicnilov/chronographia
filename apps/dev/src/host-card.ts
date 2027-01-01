@@ -1,4 +1,4 @@
-import type { CardRenderer } from "@chronographia/core";
+import type { CardRenderer, HistoricalDate } from "@chronographia/core";
 
 /**
  * The dev page's own Card renderer, as a host would write one: the Item's image and title, its
@@ -22,7 +22,7 @@ export function hostCardRenderer<Kind extends string>(
 
     const milestones = document.createElement("dl");
     milestones.className = "dev-card-milestones";
-    const byKind: Readonly<Partial<Record<Kind, { readonly date: string }>>> = item.milestones;
+    const byKind: Readonly<Partial<Record<Kind, HistoricalDate>>> = item.milestones;
     for (const kind of milestoneKinds) {
       const milestone = byKind[kind];
       if (!milestone) continue;

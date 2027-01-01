@@ -83,7 +83,7 @@ export function createTimeline<const Kind extends string>(
   const thread = createThreadBand(milestoneKinds, timeModel);
   root.append(thread.element);
 
-  const card = createCardPopup(root, options.renderCard);
+  const card = createCardPopup<Kind>(root, options.renderCard);
 
   // Items are placed in percent, so they follow a resize by themselves, but how many ticks fit
   // depends on the width. This also draws the ticks for a Timeline mounted before it had one.

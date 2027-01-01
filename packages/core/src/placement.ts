@@ -42,9 +42,12 @@ export function placementTime<Kind extends string>(
   return placementTimeIn(item, milestoneKinds, calendarTimeModel);
 }
 
-/** A drawn Item, with the time it is placed at. */
-export interface PlacedItem {
-  readonly item: Item;
+/**
+ * A drawn Item, with the time it is placed at. `Kind` is the union of the Milestone kinds declared
+ * on the Timeline.
+ */
+export interface PlacedItem<Kind extends string = string> {
+  readonly item: Item<Kind>;
   readonly element: HTMLElement;
   readonly placementMs: number;
 }
@@ -64,11 +67,11 @@ function defaultItemContent(item: Item): Node[] {
   return [image, title];
 }
 
-function placeItem(
-  item: Item,
-  milestoneKinds: readonly string[],
+function placeItem<Kind extends string>(
+  item: Item<Kind>,
+  milestoneKinds: readonly Kind[],
   timeModel: TimeModel,
-): PlacedItem | undefined {
+): PlacedItem<Kind> | undefined {
   // An Item with no Placement Milestone, or one whose date cannot be read, is left out. The other
   // Items are drawn as usual.
   const placementMs = placementTimeIn(item, milestoneKinds, timeModel);
@@ -82,28 +85,31 @@ function placeItem(
   return { item, element, placementMs };
 }
 
-/** A Thread's band, holding its drawn Items at their places in time. */
-export interface ThreadBand {
+/**
+ * A Thread's band, holding its drawn Items at their places in time. `Kind` is the union of the
+ * Milestone kinds declared on the Timeline.
+ */
+export interface ThreadBand<Kind extends string = string> {
   readonly element: HTMLElement;
   /** Replaces the drawn Items with these, placed across the visible range. */
-  drawItems(items: readonly Item[], range: VisibleRange): void;
+  drawItems(items: readonly Item<Kind>[], range: VisibleRange): void;
   /** Moves the drawn Items to where they sit across the visible range. */
   position(range: VisibleRange): void;
   /** The drawn Item that `node` is part of, if any. */
-  placedItemAt(node: Node): PlacedItem | undefined;
+  placedItemAt(node: Node): PlacedItem<Kind> | undefined;
   /** The drawn Item with this id, if any. */
-  placedItemWithId(id: string): PlacedItem | undefined;
+  placedItemWithId(id: string): PlacedItem<Kind> | undefined;
 }
 
-export function createThreadBand(
-  milestoneKinds: readonly string[],
+export function createThreadBand<Kind extends string>(
+  milestoneKinds: readonly Kind[],
   timeModel: TimeModel,
-): ThreadBand {
+): ThreadBand<Kind> {
   const element = document.createElement("div");
   element.className = "chronographia-thread";
   element.style.position = "relative";
 
-  let placedItems: PlacedItem[] = [];
+  let placedItems: PlacedItem<Kind>[] = [];
 
   function position(range: VisibleRange): void {
     for (const placed of placedItems)
