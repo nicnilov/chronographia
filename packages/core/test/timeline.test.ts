@@ -1534,6 +1534,27 @@ describe("Cards", () => {
       expect(openCard().textContent).not.toContain("Host card for spitfire");
     });
 
+    it("gives the host its own keys under data unchanged", async () => {
+      const hostData = { slug: "spitfire-slug", tags: ["fighter"], nested: { rank: 1 } };
+      const received: unknown[] = [];
+      await mountWithItems([{ ...spitfire, data: hostData }], {
+        renderCard: ({ item }) => {
+          received.push(item.data);
+          return document.createTextNode("Host content");
+        },
+      });
+
+      click(renderedItem("spitfire"));
+
+      expect(received).toHaveLength(1);
+      expect(received[0]).toBe(hostData);
+      expect(received[0]).toEqual({
+        slug: "spitfire-slug",
+        tags: ["fighter"],
+        nested: { rank: 1 },
+      });
+    });
+
     // The library does not load Item Details yet; "Item Details on Card open" (#17) adds them
     // to what the renderer is given and renders the open Card again when they arrive.
     it.todo("renders the open Card again with its Item Details once they arrive");

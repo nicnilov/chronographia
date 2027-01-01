@@ -5,11 +5,12 @@ import { percentAt, percentBeforeEnd, type VisibleRange } from "./visible-range.
 /**
  * What a Card renderer is given to draw a Card's content. It is an object so that later
  * additions, such as the Item's Item Details (#17), reach existing renderers without breaking
- * them. `Kind` is the union of the Milestone kinds declared on the Timeline.
+ * them. `Kind` is the union of the Milestone kinds declared on the Timeline, and `Data` the type of
+ * the host's own keys on an Item.
  */
-export interface CardRenderInput<Kind extends string = string> {
-  /** The Item the Card shows. */
-  readonly item: Item<Kind>;
+export interface CardRenderInput<Kind extends string = string, Data = unknown> {
+  /** The Item the Card shows, with the host's own keys under `data` as the Data Source gave them. */
+  readonly item: Item<Kind, Data>;
 }
 
 /**
@@ -18,7 +19,9 @@ export interface CardRenderInput<Kind extends string = string> {
  * control). It may be called again for the same open Card whenever what it is given changes, and
  * each call's result replaces the last, so it should return new nodes every time.
  */
-export type CardRenderer<Kind extends string = string> = (card: CardRenderInput<Kind>) => Node;
+export type CardRenderer<Kind extends string = string, Data = unknown> = (
+  card: CardRenderInput<Kind, Data>,
+) => Node;
 
 /** The default Card renderer: the Item's image, title and short description. */
 function defaultCardContent({ item }: CardRenderInput, ownerDocument: Document): Node {
@@ -98,11 +101,12 @@ function overflowScrolls(overflow: string): boolean {
  * The Timeline's one Card: a popup showing an Item, placed beside it within `root`. Opening
  * it for another Item replaces what it showed. It closes through its close control, on
  * Escape, and on a click outside `root`; `root` decides what its other clicks do. `Kind` is the
- * union of the Milestone kinds declared on the Timeline.
+ * union of the Milestone kinds declared on the Timeline, and `Data` the type of the host's own keys
+ * on an Item.
  */
-export interface CardPopup<Kind extends string = string> {
+export interface CardPopup<Kind extends string = string, Data = unknown> {
   /** Shows the Card for `placed`'s Item, replacing any Card already open. */
-  open(placed: PlacedItem<Kind>, range: VisibleRange): void;
+  open(placed: PlacedItem<Kind, Data>, range: VisibleRange): void;
   /** Closes the Card, if one is open. */
   close(): void;
   /** Moves an open Card to where its Item sits across the visible range. */
@@ -112,7 +116,7 @@ export interface CardPopup<Kind extends string = string> {
    * `placedItemWithId`, or closes it when its Item is no longer drawn.
    */
   reanchor(
-    placedItemWithId: (id: string) => PlacedItem<Kind> | undefined,
+    placedItemWithId: (id: string) => PlacedItem<Kind, Data> | undefined,
     range: VisibleRange,
   ): void;
   /**
@@ -126,12 +130,12 @@ export interface CardPopup<Kind extends string = string> {
  * Creates the Timeline's Card within `root`. Its content is drawn by `renderCard`, or by the
  * default Card renderer when there is none.
  */
-export function createCardPopup<Kind extends string>(
+export function createCardPopup<Kind extends string, Data>(
   root: HTMLElement,
-  renderCard?: CardRenderer<Kind>,
-): CardPopup<Kind> {
+  renderCard?: CardRenderer<Kind, Data>,
+): CardPopup<Kind, Data> {
   const ownerDocument = root.ownerDocument;
-  const render: CardRenderer<Kind> =
+  const render: CardRenderer<Kind, Data> =
     renderCard ?? ((card) => defaultCardContent(card, ownerDocument));
 
   let shown:

@@ -13,15 +13,16 @@ import { keepWithin, type VisibleRange, type ZoomBounds } from "./visible-range.
 
 /**
  * How a Timeline is set up. `Kind` is the union of the Milestone kinds it declares, inferred from
- * `milestoneKinds`.
+ * `milestoneKinds`. `Data` is the type of the host's own keys, which Items carry under `data`
+ * (ADR-0005), inferred from `dataSource`.
  */
-export interface TimelineOptions<Kind extends string = string> {
+export interface TimelineOptions<Kind extends string = string, Data = unknown> {
   /** The element the Timeline mounts into. */
   readonly container: HTMLElement;
   /**
    * Answers the Timeline's requests for Items, which are assumed valid (ADR-0003).
    */
-  readonly dataSource: NoInfer<DataSource<Kind>>;
+  readonly dataSource: DataSource<NoInfer<Kind>, Data>;
   /**
    * Every Milestone kind an Item may have, such as `["development-start", "first-flight"]`, in
    * placement priority order (ADR-0003). An Item is placed at its Placement Milestone, the first
@@ -52,7 +53,7 @@ export interface TimelineOptions<Kind extends string = string> {
    * Draws the content of an Item's Card. The library still opens, closes and places the Card
    * around it. Without one, the Card shows the Item's image, title and short description.
    */
-  readonly renderCard?: CardRenderer<NoInfer<Kind>>;
+  readonly renderCard?: CardRenderer<NoInfer<Kind>, NoInfer<Data>>;
 }
 
 export interface Timeline {
@@ -90,8 +91,8 @@ function resolveTimeBounds(
   return { bounds, name: "timeBounds" };
 }
 
-export function createTimeline<const Kind extends string>(
-  options: TimelineOptions<Kind>,
+export function createTimeline<const Kind extends string, Data = unknown>(
+  options: TimelineOptions<Kind, Data>,
 ): Timeline {
   const { dataSource, milestoneKinds, visibleRange, zoomBounds } = options;
   // The calendar model is the only Time Model so far.
@@ -139,10 +140,10 @@ export function createTimeline<const Kind extends string>(
   root.append(axis.element);
   axis.render(range);
 
-  const thread = createThreadBand(milestoneKinds, timeModel);
+  const thread = createThreadBand<Kind, Data>(milestoneKinds, timeModel);
   root.append(thread.element);
 
-  const card = createCardPopup<Kind>(root, options.renderCard);
+  const card = createCardPopup<Kind, Data>(root, options.renderCard);
 
   /**
    * Draws the axis, the Items and an open Card across the visible range. A zoom or a resize
