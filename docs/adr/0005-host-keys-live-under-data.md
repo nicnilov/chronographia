@@ -11,4 +11,5 @@ A host may carry keys of its own on an Item. At first these sat beside the libra
 ## Consequences
 
 - Adding a predefined key is never a breaking change for a host's keys.
-- The library's Item type is generic over the host's `data` type.
+- The library's Item type is generic over the host's `data` type. So are the Data Source, the Card renderer and the Timeline's options, which infer it from the Data Source.
+- An Item's `id` is opaque to the library, which only compares ids for equality. Anything readable a host wants in its URLs, such as the dev page's slugs, is a host key under `data`, turned into an id by the host before it asks its Data Source for anything.
