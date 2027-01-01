@@ -14,31 +14,31 @@ export interface Extent {
 }
 
 /**
- * Gives each extent a row, 0 being the top one, so that no two extents in the same row
- * overlap. Returns the rows in the order of `extents`. Relations play no part (#1, Layout).
+ * Gives each extent a Tier, 0 being the top one, so that no two extents in the same Tier
+ * overlap. Returns the Tiers in the order of `extents`. Relations play no part (#1, Layout).
  */
 export type Stacking = (extents: readonly Extent[]) => number[];
 
 /**
  * Takes the extents in time order, earliest start first (ties in the order given), and puts each
- * in the first row where it overlaps nothing already placed. Extents that only touch do not
+ * in the first Tier where it overlaps nothing already placed. Extents that only touch do not
  * overlap. The outcome depends only on the extents, so it stays the same while the Timeline
  * pans.
  */
-export const firstFreeRow: Stacking = (extents) => {
+export const firstFreeTier: Stacking = (extents) => {
   // Array sort is stable, so extents that start together keep the order given.
   const inTimeOrder = extents
     .map((extent, index) => ({ extent, index }))
     .sort((a, b) => a.extent.startMs - b.extent.startMs);
 
-  const rows = new Array<number>(extents.length).fill(0);
-  /** Where the last extent placed in each row ends. */
-  const rowEndsMs: number[] = [];
+  const tiers = new Array<number>(extents.length).fill(0);
+  /** Where the last extent placed in each Tier ends. */
+  const tierEndsMs: number[] = [];
   for (const { extent, index } of inTimeOrder) {
-    let row = rowEndsMs.findIndex((endMs) => endMs <= extent.startMs);
-    if (row === -1) row = rowEndsMs.length;
-    rowEndsMs[row] = extent.endMs;
-    rows[index] = row;
+    let tier = tierEndsMs.findIndex((endMs) => endMs <= extent.startMs);
+    if (tier === -1) tier = tierEndsMs.length;
+    tierEndsMs[tier] = extent.endMs;
+    tiers[index] = tier;
   }
-  return rows;
+  return tiers;
 };

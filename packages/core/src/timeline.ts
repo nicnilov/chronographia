@@ -81,34 +81,27 @@ export function createTimeline<const Kind extends string>(
   const card = createCardPopup(root);
 
   /**
-   * Draws the axis, the Items and an open Card across the visible range, after the Items may
-   * have been stacked anew. An open Card then follows its Item to its row.
+   * Draws the axis, the Items and an open Card across the visible range. A zoom or a resize
+   * may stack the Items anew, and an open Card then follows its Item to its Tier; a pan leaves
+   * every Item in its Tier.
    */
-  function relayOut(): void {
+  function layOut(): void {
     axis.render(range);
-    thread.position(range);
-    card.reanchor(thread.placedItemWithId, range);
+    if (thread.position(range)) card.reanchor(thread.placedItemWithId, range);
+    else card.position(range);
   }
 
   // Items are placed in percent, so they follow a resize across by themselves, but how many
   // ticks fit, and which Items' boxes overlap, depends on the width. This also draws the ticks
   // and stacks the Items for a Timeline mounted before it had one.
   const resizeObserver =
-    typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(relayOut);
+    typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(layOut);
   resizeObserver?.observe(root);
 
   /** Moves the axis, the drawn Items and an open Card to a new visible range. */
   function moveTo(newRange: VisibleRange): void {
-    const zoomed = newRange.durationMs !== range.durationMs;
     range = newRange;
-    // A zoom changes which Items' boxes overlap, so they may be stacked anew; a pan does not.
-    if (zoomed) {
-      relayOut();
-      return;
-    }
-    axis.render(range);
-    thread.position(range);
-    card.position(range);
+    layOut();
   }
 
   panByDragging(root, {

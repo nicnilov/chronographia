@@ -1411,7 +1411,7 @@ describe("Stacking Items", () => {
 
   /**
    * Lays the Timeline out 400 px tall, `widthPx` wide, with each Item's box at the height its
-   * row puts it.
+   * Tier puts it.
    */
   function layOut() {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
@@ -1445,11 +1445,11 @@ describe("Stacking Items", () => {
     );
   }
 
-  it("places Items close in time in different rows, and Items far apart in the same row", async () => {
+  it("places Items close in time in different Tiers, and Items far apart in the same Tier", async () => {
     await mountWithItems(spitfire, meteor, hurricane);
 
-    // In time order, the Hurricane takes the first row, and the Spitfire, which its box would
-    // overlap, the next one down. The Meteor clears the Hurricane, so it shares the first row.
+    // In time order, the Hurricane takes the first Tier, and the Spitfire, which its box would
+    // overlap, the next one down. The Meteor clears the Hurricane, so it shares the first Tier.
     expect(tops()).toEqual({ hurricane: "0px", spitfire: "60px", meteor: "0px" });
   });
 
@@ -1476,7 +1476,7 @@ describe("Stacking Items", () => {
     thread().dispatchEvent(event);
   }
 
-  it("keeps each Item in its row while the Timeline pans", async () => {
+  it("keeps each Item in its Tier while the Timeline pans", async () => {
     await mountWithItems(spitfire, meteor, hurricane);
 
     drag(400, 300, 100, 500, 650);
@@ -1516,7 +1516,7 @@ describe("Stacking Items", () => {
     expect(tops()).toEqual({ hurricane: "0px", spitfire: "0px", meteor: "0px" });
   });
 
-  it("moves an open Card with its Item when a zoom moves the Item to another row", async () => {
+  it("moves an open Card with its Item when a zoom moves the Item to another Tier", async () => {
     await mountWithItems(spitfire, meteor, hurricane);
     const spitfireElement = renderedItems().find(
       (element) => element.dataset.itemId === "spitfire",
@@ -1526,12 +1526,12 @@ describe("Stacking Items", () => {
     spitfireElement.dispatchEvent(pointer("pointerup", 230));
     spitfireElement.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     const card = container.querySelector<HTMLElement>(".chronographia-card");
-    // Below the Spitfire's box, which sits in the second row, 60 to 120 px down.
+    // Below the Spitfire's box, which sits in the second Tier, 60 to 120 px down.
     expect(card?.style.top).toBe("120px");
 
     wheel(225.5, -1000);
 
-    // The Spitfire has moved up to the first row, and its Card with it.
+    // The Spitfire has moved up to the first Tier, and its Card with it.
     expect(card?.style.top).toBe("60px");
   });
 });

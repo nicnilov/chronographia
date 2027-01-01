@@ -73,9 +73,11 @@ Nor is an Item drawn whose Placement Milestone has a date that can't be read: th
 
 ## Stacking Items
 
-Items whose boxes would overlap across are stacked in rows, so none hides another. The Timeline measures each Item's box as drawn, with `getBoundingClientRect`, and works out how long a stretch of time it covers at the current zoom. Taking the Items in time order, it puts each in the first row, from the top, where its box overlaps no other, and sets its `top` so each row sits below the one above, as tall as its tallest box. Relations play no part.
+Items whose boxes would overlap across are stacked in Tiers, so none hides another. The Timeline measures each Item's box as drawn, with `getBoundingClientRect`, and works out how long a stretch of time it covers at the current zoom. Taking the Items in time order, it puts each in the first Tier, from the top, where its box overlaps no other, and sets its `top` so each Tier sits below the one above, as tall as its tallest box. Relations play no part.
 
-Stacking is worked out again when a zoom or a resize changes the scale, but not when the Timeline pans, so panning never moves an Item to another row. Give Items a fixed width, as the dev page does: an Item that sizes to its content can shrink near the Timeline's right edge. To keep a gap between Items, use padding or a transparent border, which count in the box, rather than a margin, which does not.
+Stacking is worked out again when a zoom or a resize changes the scale, but not when the Timeline pans, so panning never moves an Item to another Tier. Give Items a fixed width, as the dev page does: an Item that sizes to its content can shrink near the Timeline's right edge. To keep a gap between Items, use padding or a transparent border, which count in the box, rather than a margin, which does not.
+
+The Thread does not grow to hold its Tiers. Size it in CSS: Tiers past its height are cut off, and the Items in them hidden, until Clusters gather crowded Items (#1, a later change).
 
 ## Styling the axis
 
