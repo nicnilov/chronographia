@@ -47,14 +47,14 @@
         border-left: 2px solid #2a5db0;
         padding-left: 2px;
         font-size: 0.7rem;
+        /* Transparent borders count in the box the Timeline stacks by, so they keep a gap
+           to the next Item across and below, where a margin would not. */
+        border-right: 0.4rem solid transparent;
+        border-bottom: 0.4rem solid transparent;
         background: rgb(255 255 255 / 0.85);
+        background-clip: padding-box;
         cursor: pointer;
       }
-      /* A stand-in until automatic stacking (#13): stack Items vertically so they can be read. */
-      .chronographia-item:nth-child(4n + 1) { top: 0.5rem; }
-      .chronographia-item:nth-child(4n + 2) { top: 6.75rem; }
-      .chronographia-item:nth-child(4n + 3) { top: 13rem; }
-      .chronographia-item:nth-child(4n + 4) { top: 19.25rem; }
       .chronographia-item-image {
         display: block;
         width: 100%;
@@ -116,6 +116,10 @@
       JavaScript dates can hold (about 548,000 years) across. The axis switches between
       millennia, centuries, decades, years, months, days, hours, minutes, seconds and
       milliseconds as you zoom.
+    </p>
+    <p>
+      Items close in time are stacked in rows, so none hides another. Zoom out to see more
+      rows, and in to see Items share a row; panning never moves an Item to another row.
     </p>
     <p>
       Click an Item to open its Card. Close it with its &times; button, with Escape, or by

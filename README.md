@@ -71,6 +71,12 @@ Nor is an Item drawn whose Placement Milestone has a date that can't be read: th
 
 `placementTime(item, milestoneKinds)` from `@chronographia/core` applies these rules to one Item. A Data Source that answers windowed requests can use it to choose the Items within a window just as the Timeline places them. The dev server does: see `apps/dev-server/README.md`.
 
+## Stacking Items
+
+Items whose boxes would overlap across are stacked in rows, so none hides another. The Timeline measures each Item's box as drawn, with `getBoundingClientRect`, and works out how long a stretch of time it covers at the current zoom. Taking the Items in time order, it puts each in the first row, from the top, where its box overlaps no other, and sets its `top` so each row sits below the one above, as tall as its tallest box. Relations play no part.
+
+Stacking is worked out again when a zoom or a resize changes the scale, but not when the Timeline pans, so panning never moves an Item to another row. Give Items a fixed width, as the dev page does: an Item that sizes to its content can shrink near the Timeline's right edge. To keep a gap between Items, use padding or a transparent border, which count in the box, rather than a margin, which does not.
+
 ## Styling the axis
 
 The axis marks time in two rows: minor ticks at every step (days, months, years...) and major ticks naming the larger unit they fall in (the month above a row of days, the year above a row of months). `@chronographia/core` ships no stylesheet. It sets only what positioning needs, `position: relative` on the axis and `position: absolute` with a `left` on each tick, and leaves everything else to the host page. Without host CSS the two rows sit on top of each other and their labels overlap, so give the axis a height and put one row at the top and the other at the bottom:

@@ -1392,3 +1392,146 @@ describe("Cards", () => {
     expect(container.childNodes).toHaveLength(0);
   });
 });
+
+describe("Stacking Items", () => {
+  // happy-dom does no layout, so the test lays the Timeline out at 730.5 px across the default
+  // 7305-day range, one pixel to 10 days, and gives each Item the box the host's CSS would:
+  // 96 px wide, so it covers 960 days, and 60 px tall.
+  let widthPx = 730.5;
+  const itemWidthPx = 96;
+  const itemHeightPx = 60;
+
+  /** First flown 1935-11-06, 120 days before the Spitfire: their boxes overlap. */
+  const hurricane = item({
+    id: "hurricane",
+    milestones: { "first-flight": { date: "1935-11-06" } },
+  });
+  /** First flown 1943-03-05, over 2500 days after the Spitfire: their boxes are far apart. */
+  const meteor = item({ id: "meteor", milestones: { "first-flight": { date: "1943-03-05" } } });
+
+  /**
+   * Lays the Timeline out 400 px tall, `widthPx` wide, with each Item's box at the height its
+   * row puts it.
+   */
+  function layOut() {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.classList.contains("chronographia-item"))
+        return new DOMRect(0, Number.parseFloat(this.style.top || "0"), itemWidthPx, itemHeightPx);
+      return new DOMRect(0, 0, widthPx, 400);
+    });
+  }
+
+  afterEach(() => {
+    widthPx = 730.5;
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  async function mountWithItems(...items: Item[]) {
+    layOut();
+    const fake = scriptedDataSource();
+    mount(fake.dataSource);
+    fake.lastRequest().respond({ items });
+    await settle();
+    return fake;
+  }
+
+  /** How far below the top of the Thread each drawn Item sits, by id. */
+  function tops(): Record<string, string> {
+    return Object.fromEntries(
+      renderedItems().map((element) => [element.dataset.itemId, element.style.top]),
+    );
+  }
+
+  it("places Items close in time in different rows, and Items far apart in the same row", async () => {
+    await mountWithItems(spitfire, meteor, hurricane);
+
+    // In time order, the Hurricane takes the first row, and the Spitfire, which its box would
+    // overlap, the next one down. The Meteor clears the Hurricane, so it shares the first row.
+    expect(tops()).toEqual({ hurricane: "0px", spitfire: "60px", meteor: "0px" });
+  });
+
+  function thread(): HTMLElement {
+    const element = container.querySelector<HTMLElement>(".chronographia-thread");
+    if (!element) throw new Error("No Thread rendered");
+    return element;
+  }
+
+  /** Drags across the Thread from one horizontal position to others, then lets go. */
+  function drag(...clientXs: number[]) {
+    const [from, ...to] = clientXs;
+    if (from === undefined) throw new Error("drag needs a starting position");
+    thread().dispatchEvent(pointer("pointerdown", from));
+    for (const x of to) thread().dispatchEvent(pointer("pointermove", x));
+    thread().dispatchEvent(pointer("pointerup", to.at(-1) ?? from));
+  }
+
+  /** Turns the wheel over the Thread; a negative deltaY zooms in. */
+  function wheel(clientX: number, deltaY: number) {
+    const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY });
+    // happy-dom's WheelEvent leaves out the MouseEvent fields a browser's has.
+    Object.defineProperty(event, "clientX", { value: clientX });
+    thread().dispatchEvent(event);
+  }
+
+  it("keeps each Item in its row while the Timeline pans", async () => {
+    await mountWithItems(spitfire, meteor, hurricane);
+
+    drag(400, 300, 100, 500, 650);
+
+    expect(tops()).toEqual({ hurricane: "0px", spitfire: "60px", meteor: "0px" });
+  });
+
+  it("stacks Items anew when a zoom brings them apart", async () => {
+    await mountWithItems(spitfire, meteor, hurricane);
+
+    // 1000 px of wheel zooms in by 1.25^10, about 9.3 times, around the Spitfire at 225.5 px.
+    // The 120 days between it and the Hurricane are then about 112 px, more than a box.
+    wheel(225.5, -1000);
+
+    expect(tops()).toEqual({ hurricane: "0px", spitfire: "0px", meteor: "0px" });
+  });
+
+  it("stacks Items anew when the Timeline is resized", async () => {
+    // Stands in for the browser's ResizeObserver, which happy-dom never fires.
+    const callbacks: (() => void)[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          callbacks.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    await mountWithItems(spitfire, meteor, hurricane);
+
+    // Ten times as wide, the 120 days between the Hurricane and the Spitfire are 120 px.
+    widthPx = 7305;
+    for (const callback of callbacks) callback();
+
+    expect(tops()).toEqual({ hurricane: "0px", spitfire: "0px", meteor: "0px" });
+  });
+
+  it("moves an open Card with its Item when a zoom moves the Item to another row", async () => {
+    await mountWithItems(spitfire, meteor, hurricane);
+    const spitfireElement = renderedItems().find(
+      (element) => element.dataset.itemId === "spitfire",
+    );
+    if (!spitfireElement) throw new Error("The Spitfire is not rendered");
+    spitfireElement.dispatchEvent(pointer("pointerdown", 230));
+    spitfireElement.dispatchEvent(pointer("pointerup", 230));
+    spitfireElement.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    const card = container.querySelector<HTMLElement>(".chronographia-card");
+    // Below the Spitfire's box, which sits in the second row, 60 to 120 px down.
+    expect(card?.style.top).toBe("120px");
+
+    wheel(225.5, -1000);
+
+    // The Spitfire has moved up to the first row, and its Card with it.
+    expect(card?.style.top).toBe("60px");
+  });
+});

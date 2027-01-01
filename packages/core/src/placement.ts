@@ -1,4 +1,5 @@
 import type { Item } from "./item.ts";
+import { firstFreeRow, type Stacking } from "./stacking.ts";
 import { calendarTimeModel, type TimeModel } from "./time-model.ts";
 import { percentAt, type VisibleRange } from "./visible-range.ts";
 
@@ -82,12 +83,45 @@ function placeItem(
   return { item, element, placementMs };
 }
 
-/** A Thread's band, holding its drawn Items at their places in time. */
+/**
+ * Stacks drawn Items, whose elements are in the document, so that no two boxes overlap: each
+ * Item's box covers a stretch of time at the current zoom, `stacking` gives it a row, and each
+ * row sits below the one above, as tall as its tallest box.
+ */
+function stackItems(placedItems: readonly PlacedItem[], msPerPx: number, stacking: Stacking): void {
+  const boxes = placedItems.map((placed) => placed.element.getBoundingClientRect());
+  const rows = stacking(
+    placedItems.map((placed, index) => ({
+      startMs: placed.placementMs,
+      endMs: placed.placementMs + (boxes[index]?.width ?? 0) * msPerPx,
+    })),
+  );
+
+  const rowHeightsPx: number[] = [];
+  rows.forEach((row, index) => {
+    rowHeightsPx[row] = Math.max(rowHeightsPx[row] ?? 0, boxes[index]?.height ?? 0);
+  });
+  const rowTopsPx: number[] = [];
+  let topPx = 0;
+  for (let row = 0; row < rowHeightsPx.length; row++) {
+    rowTopsPx[row] = topPx;
+    topPx += rowHeightsPx[row] ?? 0;
+  }
+  placedItems.forEach((placed, index) => {
+    placed.element.style.top = `${rowTopsPx[rows[index] ?? 0] ?? 0}px`;
+  });
+}
+
+/** A Thread's band, holding its drawn Items at their places in time, stacked so none overlap. */
 export interface ThreadBand {
   readonly element: HTMLElement;
   /** Replaces the drawn Items with these, placed across the visible range. */
   drawItems(items: readonly Item[], range: VisibleRange): void;
-  /** Moves the drawn Items to where they sit across the visible range. */
+  /**
+   * Moves the drawn Items to where they sit across the visible range. They are stacked anew
+   * only when the scale has changed, by a zoom or a resize, so panning never moves an Item
+   * between rows.
+   */
   position(range: VisibleRange): void;
   /** The drawn Item that `node` is part of, if any. */
   placedItemAt(node: Node): PlacedItem | undefined;
@@ -98,14 +132,23 @@ export interface ThreadBand {
 export function createThreadBand(
   milestoneKinds: readonly string[],
   timeModel: TimeModel,
+  stacking: Stacking = firstFreeRow,
 ): ThreadBand {
   const element = document.createElement("div");
   element.className = "chronographia-thread";
   element.style.position = "relative";
 
   let placedItems: PlacedItem[] = [];
+  /** The scale the drawn Items were last stacked at, if they have been since being drawn. */
+  let stackedAt: { readonly durationMs: number; readonly widthPx: number } | undefined;
 
   function position(range: VisibleRange): void {
+    const widthPx = element.getBoundingClientRect().width;
+    if (stackedAt?.durationMs !== range.durationMs || stackedAt.widthPx !== widthPx) {
+      // With no width yet, nothing is laid out, so every box is taken to cover no time.
+      stackItems(placedItems, widthPx > 0 ? range.durationMs / widthPx : 0, stacking);
+      stackedAt = { durationMs: range.durationMs, widthPx };
+    }
     for (const placed of placedItems)
       placed.element.style.left = percentAt(range, placed.placementMs);
   }
@@ -114,8 +157,10 @@ export function createThreadBand(
     element,
     drawItems(items, range) {
       placedItems = items.flatMap((item) => placeItem(item, milestoneKinds, timeModel) ?? []);
-      position(range);
+      // In the document first, so their boxes can be measured for stacking.
       element.replaceChildren(...placedItems.map((placed) => placed.element));
+      stackedAt = undefined;
+      position(range);
     },
     position,
     placedItemAt(node) {
