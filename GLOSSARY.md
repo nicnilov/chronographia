@@ -15,11 +15,11 @@ A link from one **Item** to another whose kind (such as variant-of or influenced
 _Avoid_: Link, edge, connection, dependency
 
 **Milestone**:
-A named **Historical Date** in an **Item**'s history, such as first-flight for an aircraft or peak for a photographic style. The names are chosen by whoever supplies the data, not by the library.
+A named **Historical Date** in an **Item**'s history, such as first-flight for an aircraft or peak for a photographic style. Its name is one of the kinds declared on the **Timeline**, chosen by whoever supplies the data, not by the library. Every **Item** has at least one.
 _Avoid_: Event, date, phase
 
 **Placement Milestone**:
-The **Milestone** that decides where an **Item** sits on the **Timeline**: the first one the **Item** has from an ordered list of names configured on the **Timeline**.
+The **Milestone** that decides where an **Item** sits on the **Timeline**: the first one the **Item** has, in the order the **Timeline** declares its **Milestone** kinds.
 _Avoid_: Anchor date, key date
 
 **Span**:
