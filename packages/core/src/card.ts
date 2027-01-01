@@ -47,20 +47,29 @@ function defaultCardContent({ item }: CardRenderInput, ownerDocument: Document):
  * further that way, the wheel does nothing at all, so the page does not scroll instead.
  */
 function keepWheelInside(card: HTMLElement): void {
+  // Chrome lets a wheel gesture's later events go uncancelable once its first one goes
+  // unprevented, so preventDefault alone cannot stop the page scrolling when the Card reaches
+  // its end partway through a gesture. This keeps that scroll from chaining past the Card.
+  card.style.overscrollBehavior = "contain";
   card.addEventListener(
     "wheel",
     (event) => {
       event.stopPropagation();
-      if (!scrollsWithin(card, event)) event.preventDefault();
+      if (!canScrollForWheel(card, event)) event.preventDefault();
     },
     // Not passive, so preventDefault can stop the page scrolling.
     { passive: false },
   );
 }
 
-/** Whether the browser will scroll something from the wheel's target up to `card` for it. */
-function scrollsWithin(card: HTMLElement, event: WheelEvent): boolean {
-  for (let node = event.target; node instanceof Element; node = node.parentElement) {
+/**
+ * Whether anything from the wheel's target up to `card` can still scroll the way the wheel
+ * turns. It walks the event's composed path, so a scroller inside a shadow root in the host's
+ * Card content counts too.
+ */
+function canScrollForWheel(card: HTMLElement, event: WheelEvent): boolean {
+  for (const node of event.composedPath()) {
+    if (!(node instanceof Element)) continue;
     const style = getComputedStyle(node);
     if (event.deltaY !== 0 && overflowScrolls(style.overflowY)) {
       const roomPx =
