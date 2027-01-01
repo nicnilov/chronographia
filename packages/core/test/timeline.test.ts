@@ -77,6 +77,8 @@ function mount(
   } = {},
 ) {
   container = document.createElement("div");
+  // The host page's CSS sets the font, and the axis sizes its labels by it.
+  container.style.fontSize = "10px";
   document.body.append(container);
   timeline = createTimeline({
     container,
@@ -304,15 +306,74 @@ describe("Timeline Items", () => {
 });
 
 describe("Timeline axis", () => {
-  function ticks(): HTMLElement[] {
-    return [...container.querySelectorAll<HTMLElement>(".chronographia-axis-tick")];
+  // happy-dom does no layout, so the test lays the Timeline out at a fixed width, as a browser
+  // would.
+  const widthPx = 730.5;
+
+  function layOut(width = widthPx) {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, width, 400),
+    );
   }
 
-  it("labels every year in the visible range at the start of that year", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  /**
+   * Stands in for the browser's ResizeObserver, which happy-dom never fires. Returns a function
+   * that reports a resize to every observer.
+   */
+  function observeResizes(): () => void {
+    const callbacks: (() => void)[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          callbacks.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    return () => {
+      for (const callback of callbacks) callback();
+    };
+  }
+
+  function ticks(kind: "minor" | "major" = "minor"): HTMLElement[] {
+    return [...container.querySelectorAll<HTMLElement>(`.chronographia-axis-tick-${kind}`)];
+  }
+
+  function labels(kind: "minor" | "major" = "minor"): (string | null)[] {
+    return ticks(kind).map((tick) => tick.textContent);
+  }
+
+  function years(from: string, to: string): TimeRange {
+    return { start: new Date(`${from}T00:00:00Z`), end: new Date(`${to}T00:00:00Z`) };
+  }
+
+  it("labels centuries when zoomed out to a millennium", () => {
+    layOut(400);
+    mount(scriptedDataSource().dataSource, { visibleRange: years("1000-01-01", "2000-01-01") });
+
+    expect(labels().join(" ")).toBe("1000 1100 1200 1300 1400 1500 1600 1700 1800 1900 2000");
+    expect(ticks("major")).toEqual([]);
+  });
+
+  it("labels decades across two centuries", () => {
+    layOut();
+    mount(scriptedDataSource().dataSource, { visibleRange: years("1800-01-01", "2000-01-01") });
+
+    expect(labels()).toEqual(Array.from({ length: 21 }, (_, index) => String(1800 + 10 * index)));
+  });
+
+  it("labels every year across two decades, at the start of that year", () => {
+    layOut();
     mount(scriptedDataSource().dataSource);
 
-    const labels = ticks().map((tick) => tick.textContent);
-    expect(labels.join(" ")).toBe(
+    expect(labels().join(" ")).toBe(
       "1930 1931 1932 1933 1934 1935 1936 1937 1938 1939 1940 " +
         "1941 1942 1943 1944 1945 1946 1947 1948 1949 1950",
     );
@@ -325,29 +386,184 @@ describe("Timeline axis", () => {
   });
 
   it("starts at the first whole year when the range begins mid-year", () => {
+    layOut();
+    // 184 days to 1931-01-01, and 7305 days in all.
+    mount(scriptedDataSource().dataSource, { visibleRange: years("1930-07-01", "1950-07-01") });
+
+    expect(labels()[0]).toBe("1931");
+    expect(labels().at(-1)).toBe("1950");
+    expect(leftPercent(ticks()[0])).toBeCloseTo((184 / 7305) * 100, 6);
+  });
+
+  it("labels months across two years, with each year as a major tick", () => {
+    layOut(800);
+    mount(scriptedDataSource().dataSource, { visibleRange: years("1955-01-01", "1957-01-01") });
+
+    const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec";
+    expect(labels().join(" ")).toBe(`${months} ${months} Jan`);
+    expect(labels("major")).toEqual(["1955", "1956", "1957"]);
+    // 1956-01-01 is 365 of the 731 days in.
+    expect(leftPercent(ticks("major")[1])).toBeCloseTo((365 / 731) * 100, 6);
+  });
+
+  it("labels days across a few weeks, with each month as a major tick", () => {
+    layOut();
+    mount(scriptedDataSource().dataSource, { visibleRange: years("1955-02-10", "1955-03-02") });
+
+    expect(labels().join(" ")).toBe("10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 1 2");
+    expect(labels("major")).toEqual(["Feb 1955", "Mar 1955"]);
+    // 1955-03-01 is 19 of the 20 days in.
+    expect(leftPercent(ticks("major")[1])).toBeCloseTo(95, 6);
+  });
+
+  it("keeps the month in view named at the left edge when it began before the range", () => {
+    layOut();
+    mount(scriptedDataSource().dataSource, { visibleRange: years("1955-02-10", "1955-03-02") });
+
+    expect(leftPercent(ticks("major")[0])).toBeCloseTo(0, 6);
+  });
+
+  it("slides the month in view out to the left as the next month's label comes up to it", () => {
+    layOut();
     mount(scriptedDataSource().dataSource, {
-      // 184 days, then 365 days to 1932-01-01.
       visibleRange: {
-        start: new Date("1930-07-01T00:00:00Z"),
-        end: new Date("1932-01-01T00:00:00Z"),
+        start: new Date("1955-02-28T12:00:00Z"),
+        end: new Date("1955-03-20T12:00:00Z"),
       },
     });
 
-    expect(ticks().map((tick) => tick.textContent)).toEqual(["1931", "1932"]);
-    expect(leftPercent(ticks()[0])).toBeCloseTo((184 / 549) * 100, 6);
+    expect(labels("major")).toEqual(["Feb 1955", "Mar 1955"]);
+    expect(leftPercent(ticks("major")[0])).toBeLessThan(0);
+  });
+
+  it("labels hours within a day, below the zoom bounds' finest days", () => {
+    layOut();
+    mount(scriptedDataSource().dataSource, {
+      visibleRange: years("1955-02-14", "1955-02-15"),
+      zoomBounds: { minDurationMs: 60 * 60 * 1000, maxDurationMs: 365_250 * day },
+    });
+
+    expect(labels().join(" ")).toBe(
+      "00:00 02:00 04:00 06:00 08:00 10:00 12:00 14:00 16:00 18:00 20:00 22:00 00:00",
+    );
+    expect(labels("major")).toEqual(["14 Feb 1955", "15 Feb 1955"]);
+  });
+
+  /** Turns the wheel over the Timeline, at the middle of its width. */
+  function zoomIn() {
+    const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100 });
+    // happy-dom's WheelEvent leaves out clientX, so it is set by hand.
+    Object.defineProperty(event, "clientX", { value: widthPx / 2 });
+    container.querySelector(".chronographia-thread")?.dispatchEvent(event);
+  }
+
+  /**
+   * Where each label in a row would overlap the next one, taking a character to be at most
+   * 0.6 em wide (10 px type, so 6 px), as digits and short month names are in common fonts.
+   */
+  function overlaps(kind: "minor" | "major"): string[] {
+    const placed = ticks(kind).map((tick) => ({
+      label: tick.textContent ?? "",
+      leftPx: (leftPercent(tick) / 100) * widthPx,
+    }));
+    return placed.flatMap((tick, index) => {
+      const next = placed[index + 1];
+      if (!next || next.leftPx - tick.leftPx >= tick.label.length * 6) return [];
+      return [
+        `"${tick.label}" at ${tick.leftPx} px runs into "${next.label}" at ${next.leftPx} px`,
+      ];
+    });
+  }
+
+  it("never overlaps labels while zooming in from a millennium to an hour", () => {
+    layOut();
+    const hour = 60 * 60 * 1000;
+    mount(scriptedDataSource().dataSource, {
+      visibleRange: years("1000-01-01", "2000-01-01"),
+      zoomBounds: { minDurationMs: hour, maxDurationMs: 365_250 * day },
+    });
+
+    // Each turn zooms in to 0.8 of the duration, so 72 turns reach the hour and stay there.
+    const seen = new Set<string>();
+    for (let turn = 0; turn <= 72; turn += 1) {
+      expect(ticks().length).toBeGreaterThan(0);
+      expect([...overlaps("minor"), ...overlaps("major")]).toEqual([]);
+      for (const label of labels()) seen.add(label ?? "");
+      zoomIn();
+    }
+    // The zoom passed through centuries, months, days and minutes on its way.
+    expect(seen).toContain("1500");
+    expect(seen).toContain("Mar");
+    expect(seen).toContain("14");
+    const minutes = [...seen].filter(
+      (label) => /^\d\d:\d\d$/.test(label) && !label.endsWith(":00"),
+    );
+    expect(minutes).not.toEqual([]);
+  });
+
+  it("gives major and minor ticks distinct classes, and leaves their labels' look to CSS", () => {
+    layOut();
+    mount(scriptedDataSource().dataSource, { visibleRange: years("1955-02-10", "1955-03-02") });
+
+    const all = [...container.querySelectorAll<HTMLElement>(".chronographia-axis-tick")];
+    expect(all).toHaveLength(ticks("minor").length + ticks("major").length);
+    expect(ticks("minor").some((tick) => tick.matches(".chronographia-axis-tick-major"))).toBe(
+      false,
+    );
+    for (const tick of all) {
+      const label = tick.querySelector<HTMLElement>(".chronographia-axis-label");
+      expect(label?.textContent).toBe(tick.textContent);
+      expect(label?.getAttribute("style")).toBeNull();
+    }
+  });
+
+  it("reuses its tick elements when panned, rather than creating new ones", () => {
+    layOut();
+    mount(scriptedDataSource().dataSource);
+    const before = new Set(ticks());
+
+    // Dragging left by 36.5 px pans by 365 days, to 1931-01-01 to 1951-01-01.
+    const thread = container.querySelector(".chronographia-thread");
+    thread?.dispatchEvent(pointer("pointerdown", 400));
+    thread?.dispatchEvent(pointer("pointermove", 363.5));
+    thread?.dispatchEvent(pointer("pointerup", 363.5));
+
+    expect(labels()[0]).toBe("1931");
+    expect(ticks().every((tick) => before.has(tick))).toBe(true);
+  });
+
+  it("draws no ticks while the Timeline has no width, and draws them once it is laid out", () => {
+    const resize = observeResizes();
+    mount(scriptedDataSource().dataSource);
+    expect(ticks()).toEqual([]);
+
+    layOut();
+    resize();
+
+    expect(labels()[0]).toBe("1930");
+  });
+
+  it("relabels the axis for its new width when the Timeline is resized", () => {
+    const resize = observeResizes();
+    layOut();
+    mount(scriptedDataSource().dataSource);
+    expect(labels()).toHaveLength(21);
+
+    // At half the width a year is 18 px, too narrow for "1930", so every other year is kept.
+    vi.restoreAllMocks();
+    layOut(widthPx / 2);
+    resize();
+
+    expect(labels().join(" ")).toBe("1930 1932 1934 1936 1938 1940 1942 1944 1946 1948 1950");
   });
 
   it("labels years 0 to 99 as themselves, not as 1900 to 1999", () => {
-    mount(scriptedDataSource().dataSource, {
-      visibleRange: {
-        start: new Date("0050-01-01T00:00:00Z"),
-        end: new Date("0052-01-01T00:00:00Z"),
-      },
-    });
+    layOut(800);
+    mount(scriptedDataSource().dataSource, { visibleRange: years("0050-01-01", "0052-01-01") });
 
-    expect(ticks().map((tick) => tick.textContent)).toEqual(["50", "51", "52"]);
+    expect(labels("major")).toEqual(["50", "51", "52"]);
     // 50 and 51 are common years: 365 days each.
-    expect(leftPercent(ticks()[1])).toBeCloseTo(50, 6);
+    expect(leftPercent(ticks("major")[1])).toBeCloseTo(50, 6);
   });
 });
 
@@ -667,13 +883,14 @@ describe("Zooming with the wheel", () => {
     expect(leftOf("hurricane")).toBeCloseTo((3652 / 7305) * 100, 6);
   });
 
-  it("zooms the axis with the Items, labelling only the years still in view", async () => {
+  it("zooms the axis with the Items, naming only the years still in view", async () => {
     await mountWithItems();
 
-    // Zooming in on the Hurricane at 1940-01-01, mid-range, leaves its first and last years out.
+    // Zooming in on the Hurricane at 1940-01-01, mid-range, leaves its first and last years
+    // out. At about 6.5 years across, the minor ticks mark months and the major ticks years.
     wheel(365.2, -500);
 
-    const ticks = [...container.querySelectorAll<HTMLElement>(".chronographia-axis-tick")];
+    const ticks = [...container.querySelectorAll<HTMLElement>(".chronographia-axis-tick-major")];
     const labels = ticks.map((tick) => Number(tick.textContent));
     expect(labels).toContain(1940);
     expect(labels[0]).toBeGreaterThan(1930);

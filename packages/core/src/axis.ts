@@ -1,30 +1,116 @@
 import type { TimeModel } from "./time-model.ts";
-import { percentAt, type VisibleRange } from "./visible-range.ts";
+import { percentAt, percentOf, type VisibleRange } from "./visible-range.ts";
 
 export interface Axis {
   readonly element: HTMLElement;
-  /** Draws the Time Model's ticks across the visible range. */
+  /**
+   * Draws the Time Model's ticks across the visible range, at the finest step whose labels
+   * fit the axis's width. Draws none while the axis has no width.
+   */
   render(range: VisibleRange): void;
+}
+
+/**
+ * How wide a label's characters are taken to be, in em. Labels are mostly digits, which are
+ * about 0.5 to 0.6 em wide in common fonts; measuring them would force a layout on every frame.
+ */
+const characterWidthEm = 0.6;
+/** The least space between one label's end and the next label's start, in em. */
+const labelGapEm = 1;
+/** The font size to assume when the axis's computed one cannot be read, in pixels. */
+const defaultFontSizePx = 16;
+
+/** A tick to draw: its label, and where it sits across the axis as a CSS length. */
+interface DrawnTick {
+  readonly label: string;
+  readonly left: string;
+}
+
+/**
+ * One row of ticks, minor or major. Its tick elements are kept and reused from one render to
+ * the next, so panning and zooming only move and relabel them.
+ */
+function createTickRow(kind: "minor" | "major") {
+  const element = document.createElement("div");
+  element.className = `chronographia-axis-row chronographia-axis-row-${kind}`;
+  const ticks: { readonly element: HTMLElement; readonly label: HTMLElement }[] = [];
+  let shown = 0;
+
+  function createTick() {
+    const tick = document.createElement("div");
+    tick.className = `chronographia-axis-tick chronographia-axis-tick-${kind}`;
+    tick.style.position = "absolute";
+    const label = document.createElement("span");
+    label.className = "chronographia-axis-label";
+    tick.append(label);
+    return { element: tick, label };
+  }
+
+  return {
+    element,
+    show(drawn: readonly DrawnTick[]) {
+      drawn.forEach(({ label, left }, index) => {
+        let tick = ticks[index];
+        if (!tick) {
+          tick = createTick();
+          ticks.push(tick);
+        }
+        // Only what changed is written, so an unchanged tick costs the browser nothing.
+        if (tick.element.style.left !== left) tick.element.style.left = left;
+        if (tick.label.textContent !== label) tick.label.textContent = label;
+        if (index >= shown) element.append(tick.element);
+      });
+      for (const tick of ticks.slice(drawn.length, shown)) tick.element.remove();
+      shown = drawn.length;
+    },
+  };
 }
 
 export function createAxis(timeModel: TimeModel): Axis {
   const element = document.createElement("div");
   element.className = "chronographia-axis";
   element.style.position = "relative";
+  const minorRow = createTickRow("minor");
+  const majorRow = createTickRow("major");
+  element.append(minorRow.element, majorRow.element);
+
   return {
     element,
     render(range) {
-      element.replaceChildren(
-        ...timeModel
-          .ticksWithin(range.startMs, range.startMs + range.durationMs)
-          .map(({ timeMs, label }) => {
-            const tick = document.createElement("div");
-            tick.className = "chronographia-axis-tick";
-            tick.style.position = "absolute";
-            tick.style.left = percentAt(range, timeMs);
-            tick.textContent = label;
-            return tick;
-          }),
+      const widthPx = element.getBoundingClientRect().width;
+      if (!(widthPx > 0)) {
+        minorRow.show([]);
+        majorRow.show([]);
+        return;
+      }
+      const fontSizePx = Number.parseFloat(getComputedStyle(element).fontSize) || defaultFontSizePx;
+      const characterPx = characterWidthEm * fontSizePx;
+      const gapPx = labelGapEm * fontSizePx;
+      const pxPerMs = widthPx / range.durationMs;
+      const labelWidthPx = (label: string) => label.length * characterPx;
+
+      const { startMs, durationMs } = range;
+      const { minor, major } = timeModel.ticksWithin(
+        startMs,
+        startMs + durationMs,
+        (spacingMs, longestLabel) => spacingMs * pxPerMs >= longestLabel * characterPx + gapPx,
+      );
+
+      minorRow.show(minor.map(({ timeMs, label }) => ({ label, left: percentAt(range, timeMs) })));
+
+      const majorLefts = major.map(({ timeMs }) => (timeMs - startMs) * pxPerMs);
+      majorRow.show(
+        major.map(({ label }, index) => {
+          let leftPx = majorLefts[index] ?? 0;
+          // The first major label names the unit the range starts in. When that unit starts
+          // before the range, the label stays at the left edge, so the viewer can still tell
+          // which year or month is in view, until the next label pushes it out.
+          if (index === 0 && leftPx < 0) {
+            const nextLeftPx = majorLefts[1] ?? Number.POSITIVE_INFINITY;
+            leftPx = Math.max(leftPx, Math.min(0, nextLeftPx - labelWidthPx(label) - gapPx));
+          }
+          return { label, left: percentOf(leftPx / widthPx) };
+        }),
       );
     },
   };
