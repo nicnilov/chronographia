@@ -1,4 +1,5 @@
 import type { Item } from "./item.ts";
+import { firstFreeTier, type Stacking } from "./stacking.ts";
 import { calendarTimeModel, type TimeModel } from "./time-model.ts";
 import { percentAt, type VisibleRange } from "./visible-range.ts";
 
@@ -86,15 +87,58 @@ function placeItem<Kind extends string>(
 }
 
 /**
- * A Thread's band, holding its drawn Items at their places in time. `Kind` is the union of the
- * Milestone kinds declared on the Timeline.
+ * Stacks drawn Items, whose elements are in the document, so that no two boxes overlap: each
+ * Item's box covers a stretch of time at the current zoom, `stacking` gives it a Tier, and each
+ * Tier sits below the one above, as tall as its tallest box. Returns how tall the Tiers are
+ * together, in pixels.
+ */
+function stackItems(
+  placedItems: readonly PlacedItem[],
+  msPerPx: number,
+  stacking: Stacking,
+): number {
+  const measured = placedItems.map((placed) => ({
+    placed,
+    box: placed.element.getBoundingClientRect(),
+  }));
+  const tiers = stacking(
+    measured.map(({ placed, box }) => ({
+      startMs: placed.placementMs,
+      endMs: placed.placementMs + box.width * msPerPx,
+    })),
+  );
+  const stacked = measured.map((entry, index) => ({ ...entry, tier: tiers[index] ?? 0 }));
+
+  const tierHeightsPx: number[] = [];
+  for (const { box, tier } of stacked)
+    tierHeightsPx[tier] = Math.max(tierHeightsPx[tier] ?? 0, box.height);
+  const tierTopsPx: number[] = [];
+  let topPx = 0;
+  for (let tier = 0; tier < tierHeightsPx.length; tier++) {
+    tierTopsPx[tier] = topPx;
+    // A Tier no Item was given is left with no height.
+    topPx += tierHeightsPx[tier] ?? 0;
+  }
+  for (const { placed, tier } of stacked) placed.element.style.top = `${tierTopsPx[tier] ?? 0}px`;
+  return topPx;
+}
+
+/**
+ * A Thread's band, holding its drawn Items at their places in time, stacked so none overlap. It
+ * is as tall as its Tiers: its height is set each time the Items are stacked, and host CSS can
+ * still give it a `min-height`. `Kind` is the union of the Milestone kinds declared on the
+ * Timeline.
  */
 export interface ThreadBand<Kind extends string = string> {
   readonly element: HTMLElement;
   /** Replaces the drawn Items with these, placed across the visible range. */
   drawItems(items: readonly Item<Kind>[], range: VisibleRange): void;
-  /** Moves the drawn Items to where they sit across the visible range. */
-  position(range: VisibleRange): void;
+  /**
+   * Moves the drawn Items to where they sit across the visible range. They are stacked anew
+   * only when the scale has changed, by a zoom or a resize, so panning never moves an Item
+   * between Tiers. Returns whether they were stacked anew.
+   */
+  position(range: VisibleRange): boolean;
   /** The drawn Item that `node` is part of, if any. */
   placedItemAt(node: Node): PlacedItem<Kind> | undefined;
   /** The drawn Item with this id, if any. */
@@ -104,24 +148,45 @@ export interface ThreadBand<Kind extends string = string> {
 export function createThreadBand<Kind extends string>(
   milestoneKinds: readonly Kind[],
   timeModel: TimeModel,
+  stacking: Stacking = firstFreeTier,
 ): ThreadBand<Kind> {
   const element = document.createElement("div");
   element.className = "chronographia-thread";
   element.style.position = "relative";
 
   let placedItems: PlacedItem<Kind>[] = [];
+  /** The scale the drawn Items were last stacked at, if they have been since being drawn. */
+  let stackedAt: { readonly durationMs: number; readonly widthPx: number } | undefined;
 
-  function position(range: VisibleRange): void {
+  function position(range: VisibleRange): boolean {
+    const widthPx = element.getBoundingClientRect().width;
+    const restack = stackedAt?.durationMs !== range.durationMs || stackedAt.widthPx !== widthPx;
+    if (restack) {
+      // With no width yet, nothing is laid out, so every box is taken to cover no time.
+      const heightPx = stackItems(
+        placedItems,
+        widthPx > 0 ? range.durationMs / widthPx : 0,
+        stacking,
+      );
+      element.style.height = `${heightPx}px`;
+      stackedAt = { durationMs: range.durationMs, widthPx };
+    }
     for (const placed of placedItems)
       placed.element.style.left = percentAt(range, placed.placementMs);
+    return restack;
   }
 
   return {
     element,
     drawItems(items, range) {
       placedItems = items.flatMap((item) => placeItem(item, milestoneKinds, timeModel) ?? []);
-      position(range);
+      // Stacked from scratch, which is fine while the Items are loaded once. When windows load
+      // while panning (#20), an Item arriving at the left edge could push later Items to other
+      // Tiers, so this will need to keep the Tiers already given.
+      // In the document first, so their boxes can be measured for stacking.
       element.replaceChildren(...placedItems.map((placed) => placed.element));
+      stackedAt = undefined;
+      position(range);
     },
     position,
     placedItemAt(node) {

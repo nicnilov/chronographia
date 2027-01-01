@@ -64,6 +64,10 @@ _Avoid_: Lane, row, track, group, swimlane
 A labelled division of a **Thread** holding the **Items** that share one value of the **Tag** key the **Thread** is grouped by, such as one manufacturer. An **Item** with several values appears in each matching **Section**, and one with no value appears in an Unassigned **Section**.
 _Avoid_: Group, lane, row, category
 
+**Tier**:
+One of the levels inside a **Thread** (or **Section**) that **Items** are stacked into, so their boxes don't overlap; worked out by the library from the current zoom, never by **Relations**.
+_Avoid_: Row, level, lane
+
 **Filter**:
 A condition on **Tags** that narrows which **Items** a **Thread** shows, such as role: civil.
 _Avoid_: Query, selection, view
