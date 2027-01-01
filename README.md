@@ -57,13 +57,13 @@ The dev page reaches the dev server through the `/api` proxy in `apps/dev/vite.c
 
 ## Placing Items
 
-`createTimeline` takes `placementMilestones`, an ordered list of Milestone names chosen by the data author. Each Item is placed at the first of those Milestones it has. For example, with `["development-start", "first-flight"]` an aircraft is placed at its development start, or at its first flight when it has no development start.
+`createTimeline` takes `milestoneKinds`: every Milestone kind an Item may have, chosen by the data author, in placement priority order. Each Item is placed at its Placement Milestone, the first of those kinds it has. For example, with `["development-start", "first-flight", "service-entry"]` an aircraft is placed at its development start, at its first flight when it has no development start, and at its service entry when it has neither.
 
-An Item with none of the listed Milestones is not drawn. Nor is an Item whose first listed Milestone has a date that can't be read: there is no fallback to a later Milestone in the list, even one with a readable date. The rest of the Timeline is drawn as usual.
+Milestone kinds are a closed set (ADR-0003). Every Item has at least one Milestone, and each is of a declared kind, so every valid Item has a Placement Milestone. The types state the rule: `Item`, `Milestones` and `DataSource` take the union of declared kinds, `createTimeline` infers it from `milestoneKinds`, and an Item with no Milestone or an undeclared kind fails to type-check. Data is checked where it is inserted; the Timeline does no checking of its own. An Item that breaks the rule all the same is not drawn, and the rest of the Timeline is drawn as usual.
 
-The no-fallback rule follows the spec's wording, "the first one an Item has decides where it sits", although its user stories 8–9 lean the other way ("so that Items without a known development start still appear"). The rule is to be revisited when Milestone dates become structured Historical Dates.
+Nor is an Item drawn whose Placement Milestone has a date that can't be read: there is no fallback to a later kind, even one with a readable date. This rule is to be revisited when Milestone dates become structured Historical Dates.
 
-`placementTime(item, placementMilestones)` from `@chronographia/core` applies these rules to one Item. A Data Source that answers windowed requests can use it to choose the Items within a window just as the Timeline places them. The dev server does: see `apps/dev-server/README.md`.
+`placementTime(item, milestoneKinds)` from `@chronographia/core` applies these rules to one Item. A Data Source that answers windowed requests can use it to choose the Items within a window just as the Timeline places them. The dev server does: see `apps/dev-server/README.md`.
 
 ## Publishing
 

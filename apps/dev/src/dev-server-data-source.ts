@@ -27,10 +27,16 @@ export async function getJson(url: string, init?: RequestInit): Promise<unknown>
 }
 
 /**
- * A Data Source backed by the dev server over HTTP. It is also the first example of how a
- * host page connects its own backend to a Timeline.
+ * A Data Source backed by the dev server over HTTP, serving Items with Milestones of the declared
+ * kinds `Kind`. It is also the first example of how a host page connects its own backend to a
+ * Timeline.
+ *
+ * The Items are trusted to be valid, not checked: the dev server's dataset is checked against
+ * its declared kinds when it is written (ADR-0003).
  */
-export function createDevServerDataSource(options: DevServerDataSourceOptions): DataSource {
+export function createDevServerDataSource<Kind extends string>(
+  options: DevServerDataSourceOptions,
+): DataSource<Kind> {
   function url(path: string): string {
     const query = new URLSearchParams();
     if (options.latency !== undefined) query.set("latency", options.latency);
@@ -43,11 +49,11 @@ export function createDevServerDataSource(options: DevServerDataSourceOptions): 
   }
 
   return {
-    async loadThread({ signal }): Promise<ThreadWindow> {
+    async loadThread({ signal }): Promise<ThreadWindow<Kind>> {
       // The dev server answers windowed queries (see its README), but this adapter does not
       // send the window yet, so every request gets all Items, or the whole Lineage. The /items
       // body is exactly a ThreadWindow.
-      return (await getJson(url("/items"), { signal })) as ThreadWindow;
+      return (await getJson(url("/items"), { signal })) as ThreadWindow<Kind>;
     },
   };
 }

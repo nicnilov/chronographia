@@ -16,6 +16,11 @@ const latency = pageParams.get("latency") ?? undefined;
 const lineageRootId = pageParams.get("lineage") ?? undefined;
 const baseUrl = "/api";
 const relationKinds = ["variant-of"];
+// Every Milestone kind the sample dataset uses, in placement priority order: an Item is placed by
+// its development start, or failing that its first flight, service entry or retirement. The dev
+// server's dataset declares the same kinds.
+const milestoneKinds = ["development-start", "first-flight", "service-entry", "retired"] as const;
+type MilestoneKind = (typeof milestoneKinds)[number];
 
 /** An average calendar year, in milliseconds. */
 const year = 365.25 * 24 * 60 * 60 * 1000;
@@ -33,12 +38,12 @@ getJson(`${baseUrl}/health`)
 
 // Reports on the page how each load went, around the dev server's Data Source.
 const itemsStatusElement = requireElement("items-status");
-const devServerDataSource = createDevServerDataSource({
+const devServerDataSource = createDevServerDataSource<MilestoneKind>({
   baseUrl,
   latency,
   lineage: lineageRootId === undefined ? undefined : { rootId: lineageRootId, relationKinds },
 });
-const dataSource: DataSource = {
+const dataSource: DataSource<MilestoneKind> = {
   async loadThread(request) {
     const startedAt = performance.now();
     try {
@@ -57,9 +62,7 @@ const dataSource: DataSource = {
 createTimeline({
   container: requireElement("timeline"),
   dataSource,
-  // Items are placed by development start, or by first flight when that is missing. An Item
-  // with neither is not drawn.
-  placementMilestones: ["development-start", "first-flight"],
+  milestoneKinds,
   visibleRange: {
     start: new Date("1930-01-01T00:00:00Z"),
     end: new Date("1975-01-01T00:00:00Z"),
