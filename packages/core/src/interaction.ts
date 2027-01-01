@@ -13,7 +13,8 @@ function measure(timeArea: HTMLElement): DOMRect | undefined {
  * Lets the viewer pan by dragging across `root` with the main button: the time under the
  * pointer stays under it, even when the wheel zooms mid-drag. The pointer is measured against
  * `timeline.timeArea`, the element the visible range spans, which a vertical scrollbar can make
- * narrower than `root`. Each move reports the visible range's new start.
+ * narrower than `root`. Each move reports the visible range's new start, which the Timeline may
+ * pin at the edge of its time bounds; the time under the pointer then stops following it.
  */
 export function panByDragging(
   root: HTMLElement,
@@ -47,6 +48,10 @@ export function panByDragging(
     const { startMs, durationMs } = timeline.visibleRange();
     const movedPx = event.clientX - drag.lastClientX;
     drag.lastClientX = event.clientX;
+    // Known precision limit: at the finest zoom, millennia from 1970, one pixel of drag can be
+    // less than the precision a timestamp that far from 1970 can hold, so a slow drag loses its
+    // small moves and pans in lags, while a quicker one pans as expected. Millisecond precision
+    // that far away has no realistic historical use; a host's time bounds keep it out of sight.
     timeline.panTo(startMs - (movedPx * durationMs) / drag.widthPx);
   });
   function endDrag(event: PointerEvent): void {
