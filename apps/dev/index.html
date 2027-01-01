@@ -48,6 +48,7 @@
         padding-left: 2px;
         font-size: 0.7rem;
         background: rgb(255 255 255 / 0.85);
+        cursor: pointer;
       }
       /* A stand-in until automatic stacking (#13): stack Items vertically so they can be read. */
       .chronographia-item:nth-child(4n + 1) { top: 0.5rem; }
@@ -62,6 +63,42 @@
       }
       .chronographia-item-title {
         display: block;
+      }
+      .chronographia-card {
+        z-index: 1;
+        box-sizing: border-box;
+        width: 16rem;
+        overflow: auto;
+        padding: 0.5rem;
+        border: 1px solid #888;
+        border-radius: 4px;
+        background: #fff;
+        box-shadow: 0 4px 12px rgb(0 0 0 / 0.2);
+        cursor: auto;
+        user-select: text;
+      }
+      .chronographia-card-close {
+        float: right;
+        border: none;
+        background: none;
+        font-size: 1.2rem;
+        line-height: 1;
+        cursor: pointer;
+      }
+      .chronographia-card-image {
+        display: block;
+        width: 100%;
+        aspect-ratio: 16 / 10;
+        object-fit: cover;
+        margin-top: 0.25rem;
+      }
+      .chronographia-card-title {
+        margin-top: 0.4rem;
+        font-weight: 600;
+      }
+      .chronographia-card-description {
+        margin: 0.25rem 0 0;
+        font-size: 0.8rem;
       }
     </style>
   </head>
@@ -79,6 +116,10 @@
       JavaScript dates can hold (about 548,000 years) across. The axis switches between
       millennia, centuries, decades, years, months, days, hours, minutes, seconds and
       milliseconds as you zoom.
+    </p>
+    <p>
+      Click an Item to open its Card. Close it with its &times; button, with Escape, or by
+      clicking outside it.
     </p>
     <p id="items-status">Loading Items...</p>
     <div id="timeline"></div>

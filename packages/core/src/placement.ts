@@ -43,7 +43,8 @@ export function placementTime(
 }
 
 /** A drawn Item, with the time it is placed at. */
-interface PlacedItem {
+export interface PlacedItem {
+  readonly item: Item;
   readonly element: HTMLElement;
   readonly placementMs: number;
 }
@@ -78,7 +79,7 @@ function placeItem(
   element.dataset.itemId = item.id;
   element.style.position = "absolute";
   element.append(...defaultItemContent(item));
-  return { element, placementMs };
+  return { item, element, placementMs };
 }
 
 /** A Thread's band, holding its drawn Items at their places in time. */
@@ -88,6 +89,10 @@ export interface ThreadBand {
   drawItems(items: readonly Item[], range: VisibleRange): void;
   /** Moves the drawn Items to where they sit across the visible range. */
   position(range: VisibleRange): void;
+  /** The drawn Item that `node` is part of, if any. */
+  placedItemAt(node: Node): PlacedItem | undefined;
+  /** The drawn Item with this id, if any. */
+  placedItemWithId(id: string): PlacedItem | undefined;
 }
 
 export function createThreadBand(
@@ -113,5 +118,11 @@ export function createThreadBand(
       element.replaceChildren(...placedItems.map((placed) => placed.element));
     },
     position,
+    placedItemAt(node) {
+      return placedItems.find((placed) => placed.element.contains(node));
+    },
+    placedItemWithId(id) {
+      return placedItems.find((placed) => placed.item.id === id);
+    },
   };
 }
