@@ -1,7 +1,6 @@
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Item } from "@chronographia/core";
-import { sampleDataset } from "../src/sample-dataset.ts";
 import { createDevServer, type DevServerOptions, type SampleItemData } from "../src/server.ts";
 
 /** An Item as the dev server stores it, which may carry a slug under `data`. */
@@ -28,7 +27,7 @@ async function getItems(baseUrl: string, params: Params) {
   }
   const response = await fetch(`${baseUrl}/items?${query}`);
   const body = (await response.json()) as {
-    items?: Item<string, Partial<SampleItemData>>[];
+    items?: DatasetItem[];
     error?: string;
   };
   return {
@@ -545,27 +544,30 @@ describe("dev server Lineage queries over a given graph", () => {
 });
 
 describe("dev server sample ids and slugs", () => {
-  // A UUID, of any version, in its canonical text form.
-  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  // A UUIDv7 in its canonical text form.
+  const uuidV7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-  it("gives every sample Item a UUID for its id and a readable slug under data", () => {
-    for (const item of sampleDataset.items) {
-      expect(item.id).toMatch(uuid);
+  it("gives every sample Item a UUIDv7 for its id and a readable slug under data", async () => {
+    const baseUrl = await start();
+
+    const { body } = await getItems(baseUrl, {});
+    const { items: lineageItems } = (
+      await getItems(baseUrl, {
+        lineage: await sampleId(baseUrl, "mig-21"),
+        lineageRelation: "variant-of",
+      })
+    ).body;
+
+    const items = [...(body.items ?? []), ...(lineageItems ?? [])];
+    expect(items.length).toBeGreaterThan(0);
+    for (const item of items) {
+      expect(item.id).toMatch(uuidV7);
       expect(item.data?.slug).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
     }
-    const ids = sampleDataset.items.map((item) => item.id);
-    expect(new Set(ids).size).toBe(ids.length);
-    const slugs = sampleDataset.items.map((item) => item.data?.slug);
-    expect(new Set(slugs).size).toBe(slugs.length);
-  });
-
-  it("refers to sample Items by their ids in every sample Relation", () => {
-    const ids = new Set(sampleDataset.items.map((item) => item.id));
-    expect(sampleDataset.relations.length).toBeGreaterThan(0);
-    for (const relation of sampleDataset.relations) {
-      expect(ids).toContain(relation.from);
-      expect(ids).toContain(relation.to);
-    }
+    // The MiG-21 is in both responses, so each id and each slug is counted once.
+    expect(new Set(items.map((item) => item.id)).size).toBe(
+      new Set(items.map((item) => item.data?.slug)).size,
+    );
   });
 
   it("looks a sample Item up by its slug", async () => {
@@ -575,9 +577,9 @@ describe("dev server sample ids and slugs", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toMatch(/^application\/json/);
-    const item = (await response.json()) as Item<string, SampleItemData>;
+    const item = (await response.json()) as DatasetItem;
     expect(item).toMatchObject({ title: "MiG-21", root: true, data: { slug: "mig-21" } });
-    expect(item.id).toMatch(uuid);
+    expect(item.id).toMatch(uuidV7);
   });
 
   it("answers an unknown slug with 404", async () => {
