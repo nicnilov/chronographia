@@ -7,7 +7,9 @@
  * - a fixed ladder of round steps in each calendar unit (1, 2 and 5 years, 1, 3 and 6 months,
  *   1, 2 and 5 days, and so on), from which the finest step whose labels fit is taken;
  * - day steps that start again at the 1st of every month, so the same days are marked in each
- *   month as the viewer pans;
+ *   month as the viewer pans. Ours never mark a month's last day, except at the 1-day step, as it
+ *   sits a single day before the next 1st; a step's labels must fit its shortest gap, such as
+ *   the 3 days from 26 February to 1 March at the 5-day step;
  * - a second row of major labels naming the larger unit the minor ticks fall in (the year above
  *   a row of months), with no major row once the minor labels are whole years.
  * The code is our own; none of vis-timeline's is copied.
@@ -180,14 +182,29 @@ function fixedStep(
   return { ...fixedUnit(stepMs, () => labelChars, label), major };
 }
 
-/** Marks days 1, 1 + `daysInStep`, 1 + 2 × `daysInStep` and so on in every month. */
+/** How many days a month can have. */
+const monthLengths = [28, 29, 30, 31];
+
+/**
+ * Marks days 1, 1 + `daysInStep`, 1 + 2 × `daysInStep` and so on in every month, but never a
+ * month's last day, except at the 1-day step.
+ */
 function dayStep(daysInStep: number): Step {
-  // A month's last tick is left out when the next month starts fewer than `daysInStep` days
-  // after it, so ticks are never closer than that.
+  // A month's last day sits a single day before the next 1st, too close to it to be labelled,
+  // so it is left out at every step but the 1-day one. Nothing else is: at the 5-day step a
+  // February still marks the 26th, three days (or four) before the 1st of March.
+  const lastMarkedDayOf = (monthLength: number) =>
+    daysInStep === 1 ? monthLength : 1 + Math.floor((monthLength - 2) / daysInStep) * daysInStep;
   const lastMarkedDay = (year: number, monthIndex: number) =>
-    1 + Math.floor((daysInMonth(year, monthIndex) - daysInStep) / daysInStep) * daysInStep;
+    lastMarkedDayOf(daysInMonth(year, monthIndex));
+  // Within a month ticks are `daysInStep` apart; the gap from a month's last tick to the next
+  // 1st can be shorter, and the labels must fit there too.
+  const minSpacingDays = Math.min(
+    daysInStep,
+    ...monthLengths.map((monthLength) => monthLength + 1 - lastMarkedDayOf(monthLength)),
+  );
   return {
-    minSpacingMs: daysInStep * dayMs,
+    minSpacingMs: minSpacingDays * dayMs,
     // "14"
     longestLabelChars: () => 2,
     startOf(timeMs) {

@@ -487,6 +487,55 @@ describe("Timeline axis", () => {
     expect(leftPercent(ticks("major")[1])).toBeCloseTo(95, 6);
   });
 
+  // At 10 px type, a 2-character day label needs 22 px between ticks (6 px a character and a
+  // 10 px gap), so the width per day decides which day step fits.
+  describe("day steps", () => {
+    it("marks the 26th in every month at the 5-day step, February included", () => {
+      layOut();
+      // 90 days, about 8.1 px a day: labels fit 3 days apart but not 2.
+      mount(scriptedDataSource().dataSource, { visibleRange: years("1955-01-01", "1955-04-01") });
+
+      const month = "1 6 11 16 21 26";
+      expect(labels().join(" ")).toBe(`${month} ${month} ${month} 1`);
+    });
+
+    it("marks the 26th of February in a leap year at the 5-day step", () => {
+      layOut();
+      // 91 days, about 8.0 px a day.
+      mount(scriptedDataSource().dataSource, { visibleRange: years("2024-01-01", "2024-04-01") });
+
+      const month = "1 6 11 16 21 26";
+      expect(labels().join(" ")).toBe(`${month} ${month} ${month} 1`);
+    });
+
+    it("marks odd days but never a month's last day at the 2-day step", () => {
+      layOut();
+      // 60 days, about 12.2 px a day: labels fit 2 days apart but not 1.
+      mount(scriptedDataSource().dataSource, { visibleRange: years("2024-02-01", "2024-04-01") });
+
+      // Neither 29 February nor 31 March, each the last day of its month.
+      expect(labels().join(" ")).toBe(
+        "1 3 5 7 9 11 13 15 17 19 21 23 25 27 " + "1 3 5 7 9 11 13 15 17 19 21 23 25 27 29 1",
+      );
+    });
+
+    it("takes the 10-day step, not the 5-day one, where labels fit 5 days apart but not 3", () => {
+      layOut();
+      // 120 days, about 6.1 px a day: 5 days is 30 px, 3 days 18 px, and a label needs 22.
+      mount(scriptedDataSource().dataSource, { visibleRange: years("1955-01-01", "1955-05-01") });
+
+      expect(labels().join(" ")).toBe("1 11 21 1 11 21 1 11 21 1 11 21 1");
+    });
+
+    it("takes the month step, not the 10-day one, where labels fit 10 days apart but not 8", () => {
+      layOut();
+      // 300 days, about 2.4 px a day: 10 days is 24 px, 8 days 19 px, and a label needs 22.
+      mount(scriptedDataSource().dataSource, { visibleRange: years("1955-01-01", "1955-10-28") });
+
+      expect(labels().join(" ")).toBe("Jan Feb Mar Apr May Jun Jul Aug Sep Oct");
+    });
+  });
+
   it("keeps the month in view named at the left edge when it began before the range", () => {
     layOut();
     mount(scriptedDataSource().dataSource, { visibleRange: years("1955-02-10", "1955-03-02") });
