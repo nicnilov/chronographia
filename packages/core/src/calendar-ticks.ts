@@ -182,8 +182,8 @@ function fixedStep(
   return { ...fixedUnit(stepMs, () => labelChars, label), major };
 }
 
-/** How many days a month can have. */
-const monthLengths = [28, 29, 30, 31];
+/** How many days a month can have: those of a common year, and 29 for a leap February. */
+const possibleMonthLengths = [...new Set([...daysInCommonYearMonth, 29])];
 
 /**
  * Marks days 1, 1 + `daysInStep`, 1 + 2 × `daysInStep` and so on in every month, but never a
@@ -193,15 +193,17 @@ function dayStep(daysInStep: number): Step {
   // A month's last day sits a single day before the next 1st, too close to it to be labelled,
   // so it is left out at every step but the 1-day one. Nothing else is: at the 5-day step a
   // February still marks the 26th, three days (or four) before the 1st of March.
-  const lastMarkedDayOf = (monthLength: number) =>
+  const lastMarkedDayForLength = (monthLength: number) =>
     daysInStep === 1 ? monthLength : 1 + Math.floor((monthLength - 2) / daysInStep) * daysInStep;
-  const lastMarkedDay = (year: number, monthIndex: number) =>
-    lastMarkedDayOf(daysInMonth(year, monthIndex));
+  const lastMarkedDayIn = (year: number, monthIndex: number) =>
+    lastMarkedDayForLength(daysInMonth(year, monthIndex));
   // Within a month ticks are `daysInStep` apart; the gap from a month's last tick to the next
   // 1st can be shorter, and the labels must fit there too.
   const minSpacingDays = Math.min(
     daysInStep,
-    ...monthLengths.map((monthLength) => monthLength + 1 - lastMarkedDayOf(monthLength)),
+    ...possibleMonthLengths.map(
+      (monthLength) => monthLength + 1 - lastMarkedDayForLength(monthLength),
+    ),
   );
   return {
     minSpacingMs: minSpacingDays * dayMs,
@@ -210,11 +212,11 @@ function dayStep(daysInStep: number): Step {
     startOf(timeMs) {
       const { year, monthIndex, day } = calendarDateAt(timeMs);
       const markedDay = 1 + Math.floor((day - 1) / daysInStep) * daysInStep;
-      return startOfDay(year, monthIndex, Math.min(markedDay, lastMarkedDay(year, monthIndex)));
+      return startOfDay(year, monthIndex, Math.min(markedDay, lastMarkedDayIn(year, monthIndex)));
     },
     next(unitStartMs) {
       const { year, monthIndex, day } = calendarDateAt(unitStartMs);
-      return day + daysInStep <= lastMarkedDay(year, monthIndex)
+      return day + daysInStep <= lastMarkedDayIn(year, monthIndex)
         ? startOfDay(year, monthIndex, day + daysInStep)
         : startOfDay(year, monthIndex + 1, 1);
     },

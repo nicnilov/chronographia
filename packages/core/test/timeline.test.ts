@@ -514,9 +514,9 @@ describe("Timeline axis", () => {
       mount(scriptedDataSource().dataSource, { visibleRange: years("2024-02-01", "2024-04-01") });
 
       // Neither 29 February nor 31 March, each the last day of its month.
-      expect(labels().join(" ")).toBe(
-        "1 3 5 7 9 11 13 15 17 19 21 23 25 27 " + "1 3 5 7 9 11 13 15 17 19 21 23 25 27 29 1",
-      );
+      const february = "1 3 5 7 9 11 13 15 17 19 21 23 25 27";
+      const march = "1 3 5 7 9 11 13 15 17 19 21 23 25 27 29";
+      expect(labels().join(" ")).toBe(`${february} ${march} 1`);
     });
 
     it("takes the 10-day step, not the 5-day one, where labels fit 5 days apart but not 3", () => {
