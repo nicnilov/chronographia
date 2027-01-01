@@ -1496,6 +1496,16 @@ describe("Time bounds", () => {
     }
   });
 
+  it("rejects time bounds shorter than the minimum zoom duration", () => {
+    const short = { start: timeBounds.start, end: new Date(timeBounds.start.getTime() + day) };
+    expect(() =>
+      mount(scriptedDataSource().dataSource, {
+        timeBounds: short,
+        zoomBounds: { minDurationMs: 2 * day, maxDurationMs: 10 * day },
+      }),
+    ).toThrow(/timeBounds.*minDurationMs/);
+  });
+
   it("accepts time bounds that are the whole supported time range", () => {
     const supported = { start: earliestSupported, end: latestSupported };
     expect(() => mount(scriptedDataSource().dataSource, { timeBounds: supported })).not.toThrow();

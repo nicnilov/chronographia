@@ -39,7 +39,8 @@ export interface TimelineOptions<Kind extends string = string> {
    * history covers: the visible range never starts before it or ends after it. Panning stops at
    * its edges, and zooming out near an edge shifts the visible range to keep it inside. Left
    * out, it is the whole supported time range, the whole calendar years JS Date can hold: from
-   * the start of year -271820 to the end of year 275759 (UTC). It must lie within that range.
+   * the start of year -271820 to the end of year 275759 (UTC). It must lie within that range, and
+   * last at least `zoomBounds.minDurationMs`.
    */
   readonly timeBounds?: TimeRange;
 }
@@ -99,6 +100,9 @@ export function createTimeline<const Kind extends string>(
     throw new RangeError(
       "createTimeline: zoomBounds must have a positive minDurationMs no greater than a finite maxDurationMs",
     );
+  }
+  if (timeBounds.endMs - timeBounds.startMs < minDurationMs) {
+    throw new RangeError("createTimeline: timeBounds must last at least zoomBounds.minDurationMs");
   }
   const initialDurationMs = initialEndMs - initialStartMs;
   if (initialDurationMs < minDurationMs || initialDurationMs > maxDurationMs) {
