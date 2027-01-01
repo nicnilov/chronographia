@@ -1,6 +1,7 @@
 import { createAxis } from "./axis.ts";
+import { createCardPopup } from "./card.ts";
 import type { DataSource, TimeRange } from "./data-source.ts";
-import { panByDragging, zoomByWheel } from "./interaction.ts";
+import { clickWithoutDragging, panByDragging, zoomByWheel } from "./interaction.ts";
 import { createThreadBand } from "./placement.ts";
 import { calendarTimeModel } from "./time-model.ts";
 import type { VisibleRange, ZoomBounds } from "./visible-range.ts";
@@ -68,11 +69,14 @@ export function createTimeline(options: TimelineOptions): Timeline {
   const thread = createThreadBand(placementMilestones, timeModel);
   root.append(thread.element);
 
-  /** Moves the axis and the drawn Items to a new visible range. */
+  const card = createCardPopup(root);
+
+  /** Moves the axis, the drawn Items and an open Card to a new visible range. */
   function moveTo(newRange: VisibleRange): void {
     range = newRange;
     axis.render(range);
     thread.position(range);
+    card.position(range);
   }
 
   panByDragging(root, {
@@ -80,6 +84,15 @@ export function createTimeline(options: TimelineOptions): Timeline {
     panTo: (startMs) => moveTo({ ...range, startMs }),
   });
   zoomByWheel(root, zoomBounds, { visibleRange: () => range, zoomTo: moveTo });
+  // Clicking an Item opens its Card, replacing any open one; clicking elsewhere on the
+  // Timeline closes it. The Card handles clicks within itself.
+  clickWithoutDragging(root, (pressedNode, event) => {
+    if (card.contains(pressedNode)) return;
+    if (event.target instanceof Node && card.contains(event.target)) return;
+    const placed = thread.placedItemAt(pressedNode);
+    if (placed) card.open(placed, range);
+    else card.close();
+  });
 
   const controller = new AbortController();
   const { signal } = controller;
@@ -98,6 +111,7 @@ export function createTimeline(options: TimelineOptions): Timeline {
   return {
     destroy() {
       controller.abort();
+      card.close();
       root.remove();
     },
   };
