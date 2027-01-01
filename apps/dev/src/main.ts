@@ -1,4 +1,5 @@
 import { createTimeline, type DataSource } from "@chronographia/core";
+import type { SampleMilestoneKind } from "@chronographia/dev-server";
 // Relative imports use ".ts": Vite bundles these files directly (bundler resolution), with no tsc emit.
 import { createDevServerDataSource, getJson } from "./dev-server-data-source.ts";
 
@@ -16,6 +17,15 @@ const latency = pageParams.get("latency") ?? undefined;
 const lineageRootId = pageParams.get("lineage") ?? undefined;
 const baseUrl = "/api";
 const relationKinds = ["variant-of"];
+// Every Milestone kind the sample dataset uses, in placement priority order. The typecheck keeps
+// this list and the dev server's in step: `satisfies` rejects a kind the dataset lacks, and
+// `createTimeline` rejects a Data Source serving a kind not declared here.
+const milestoneKinds = [
+  "development-start",
+  "first-flight",
+  "service-entry",
+  "retired",
+] as const satisfies readonly SampleMilestoneKind[];
 
 const unreachable = "unreachable (start it with `pnpm dev:server`)";
 
@@ -35,7 +45,7 @@ const devServerDataSource = createDevServerDataSource({
   latency,
   lineage: lineageRootId === undefined ? undefined : { rootId: lineageRootId, relationKinds },
 });
-const dataSource: DataSource = {
+const dataSource: DataSource<SampleMilestoneKind> = {
   async loadThread(request) {
     const startedAt = performance.now();
     try {
@@ -54,9 +64,7 @@ const dataSource: DataSource = {
 createTimeline({
   container: requireElement("timeline"),
   dataSource,
-  // Items are placed by development start, or by first flight when that is missing. An Item
-  // with neither is not drawn.
-  placementMilestones: ["development-start", "first-flight"],
+  milestoneKinds,
   visibleRange: {
     start: new Date("1930-01-01T00:00:00Z"),
     end: new Date("1975-01-01T00:00:00Z"),

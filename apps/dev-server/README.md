@@ -17,29 +17,29 @@ Answers `{ "status": "ok" }`.
 
 Answers with a `ThreadWindow` from `@chronographia/core`: `{ "items": Item[] }`, in dataset order.
 
-With no window and no Lineage, every Item is served. A windowed request names the window and the Timeline's Placement Milestone list:
+With no window and no Lineage, every Item is served. A windowed request names the window and the Timeline's declared Milestone kinds:
 
 ```sh
-curl "http://localhost:3001/items?from=1940-01-01&to=1945-01-01&placement=development-start&placement=first-flight"
+curl "http://localhost:3001/items?from=1940-01-01&to=1945-01-01&milestoneKind=development-start&milestoneKind=first-flight&milestoneKind=service-entry&milestoneKind=retired"
 ```
 
 | Parameter | Meaning |
 | --- | --- |
 | `from` | Start of the window, a date such as `1940-01-01`. Included. |
 | `to` | End of the window, a date such as `1945-01-01`. Excluded. |
-| `placement` | A Placement Milestone name. Repeat it once per name, in the Timeline's order of preference. At least one is required. |
+| `milestoneKind` | A Milestone kind declared on the Timeline. Repeat it once per kind, in the Timeline's placement priority order. At least one is required. |
 
 The response holds exactly the Items whose Placement Milestone falls within the window, from `from` up to but excluding `to`. There is no margin. Because the end is excluded, windows that meet end to start never return the same Item twice. A window whose `to` equals its `from` is empty.
 
 `from` and `to` are read with `Date.parse`. A calendar date (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`), such as `1940-01-01`, is the start of that day UTC, which is where the Timeline's calendar Time Model places a Milestone with that date, so a window and the Items in it agree. `Date.parse` also reads other forms, such as a date-time with no offset, which it takes as local time; use plain dates, as the sample dataset does.
 
-A request with only one of `from` and `to`, a date that can't be read, a `to` before `from`, or no `placement` gets `400` with `{ "error": "..." }`.
+A request with only one of `from` and `to`, a date that can't be read, a `to` before `from`, or no `milestoneKind` gets `400` with `{ "error": "..." }`.
 
-#### The Placement Milestone list comes with each request
+#### The Milestone kinds come with each request
 
-The Placement Milestone list is configured on the Timeline (`placementMilestones` in `createTimeline`), so the request carries it rather than the server holding a copy. That way the server and the Timeline can't drift apart, and two Timelines with different lists can use the same server.
+The Milestone kinds and their placement priority are declared on the Timeline (`milestoneKinds` in `createTimeline`), so the request carries them rather than the server holding a copy. That way the server and the Timeline can't drift apart, and two Timelines with different priorities can use the same server.
 
-Each Item is placed by `placementTime` from `@chronographia/core`, the same function the Timeline places Items with. An Item is placed at the first Milestone it has from the list. An Item with none of them, or whose first listed Milestone has a date the calendar Time Model can't read (anything but `YYYY`, `YYYY-MM` or `YYYY-MM-DD`), is in no window. There is no fallback to a later name in the list.
+Each Item is placed by `placementTime` from `@chronographia/core`, the same function the Timeline places Items with. An Item is placed at its Placement Milestone, the first Milestone it has in the order of the kinds. An Item whose Placement Milestone has a date the calendar Time Model can't read (anything but `YYYY`, `YYYY-MM` or `YYYY-MM-DD`) is in no window. There is no fallback to a later kind. An Item with no Milestone of a listed kind is in no window either. When every kind is listed, the sample dataset has no such Item.
 
 ### Lineage queries: `GET /items?lineage=...`
 
@@ -47,7 +47,7 @@ A request naming a Lineage Root answers with that Root's Lineage instead of ever
 
 ```sh
 curl "http://localhost:3001/items?lineage=spitfire&lineageRelation=variant-of"
-curl "http://localhost:3001/items?lineage=spitfire&lineageRelation=variant-of&from=1942-01-01&to=1945-01-01&placement=first-flight"
+curl "http://localhost:3001/items?lineage=spitfire&lineageRelation=variant-of&from=1942-01-01&to=1945-01-01&milestoneKind=first-flight"
 ```
 
 | Parameter | Meaning |
@@ -55,11 +55,11 @@ curl "http://localhost:3001/items?lineage=spitfire&lineageRelation=variant-of&fr
 | `lineage` | The id of the Lineage Root. |
 | `lineageRelation` | A Relation kind that defines Lineages, such as `variant-of`. Repeat it once per kind. At least one is required. |
 
-A window (`from`, `to`, `placement`) works as above. It narrows the Lineage's members, but the Root is always served, wherever it is placed. Items are served in dataset order.
+A window (`from`, `to`, `milestoneKind`) works as above. It narrows the Lineage's members, but the Root is always served, wherever it is placed. Items are served in dataset order.
 
 The Lineage is the Root and every Item reachable from it along Relations of the named kinds. A Relation `from` A `to` B means A is a member of B's Lineage (A is a variant of B), so the traversal goes from each Relation's `to` end to its `from` end. Lineage Relation kinds are treated as directed, whatever direction the dataset declares for them. When it reaches another Lineage Root, such as the Seafire from the Spitfire, that Root is included but the traversal doesn't continue past it, so the Seafire's own variants are not in the Spitfire's Lineage. Lineages are a graph: an Item reached along several paths is served once, an Item can be in several Lineages, and cycles are harmless.
 
-Like the Placement Milestone list, the Lineage Relation kinds are configured on the Timeline, so each request carries them.
+Like the Milestone kinds, the Lineage Relation kinds are configured on the Timeline, so each request carries them.
 
 A Lineage request with no `lineageRelation`, or whose `lineage` is an Item that is not a Lineage Root, gets `400`. An unknown `lineage` gets `404`.
 
@@ -72,6 +72,10 @@ An Item is a Lineage Root unless it has `root: false`. Relations live in `sample
 - The MiG-21: the MiG-21bis. The F-4: the F-4E.
 
 The Tu-104 is `derived-from` the Tu-16, so it doesn't join a Lineage along `variant-of` alone.
+
+## The dataset is checked when it is written
+
+The sample dataset declares its Milestone kinds as `sampleMilestoneKinds` in `src/sample-dataset.ts`. Every sample Item is typed against them, so `pnpm typecheck` checks the dataset. The server serves it unchecked (ADR-0003). To add a Milestone kind, declare it there and on the dev page's Timeline. `pnpm typecheck` fails until the two lists hold the same kinds.
 
 ## Latency
 

@@ -3,21 +3,21 @@ import { calendarTimeModel, type TimeModel } from "./time-model.ts";
 import { percentAt, type VisibleRange } from "./visible-range.ts";
 
 /**
- * Where an Item sits on the time scale of `timeModel`: the time of its Placement Milestone,
- * the first Milestone it has from `placementMilestones`.
+ * Where an Item sits on the time scale of `timeModel`: the time of its Placement Milestone, the
+ * first Milestone it has in the order of `milestoneKinds`.
  *
- * Returns undefined when the Item has none of the listed Milestones, or when the Time Model
- * cannot read that Milestone's date. There is no fallback to a later listed Milestone in that
- * case: only the first one the Item has decides where it sits.
+ * Returns undefined when the Item has no Placement Milestone, or when the Time Model cannot read
+ * its date. There is no fallback to a later kind: only the first one the Item has decides where it
+ * sits.
  */
 function placementTimeIn(
   item: Item,
-  placementMilestones: readonly string[],
+  milestoneKinds: readonly string[],
   timeModel: TimeModel,
 ): number | undefined {
-  // Object.hasOwn, so a name like "constructor" cannot match a built-in property.
-  const placement = placementMilestones
-    .map((name) => (Object.hasOwn(item.milestones, name) ? item.milestones[name] : undefined))
+  // Object.hasOwn, so a kind like "constructor" cannot match a built-in property.
+  const placement = milestoneKinds
+    .map((kind) => (Object.hasOwn(item.milestones, kind) ? item.milestones[kind] : undefined))
     .find((milestone) => milestone !== undefined);
   if (placement === undefined) return undefined;
   return timeModel.timeOf(placement);
@@ -25,21 +25,21 @@ function placementTimeIn(
 
 /**
  * Where an Item sits on the Timeline, in milliseconds since 1970-01-01 UTC: the time of its
- * Placement Milestone, the first Milestone it has from `placementMilestones`, read by the
+ * Placement Milestone, the first Milestone it has in the order of `milestoneKinds`, read by the
  * calendar Time Model (a date `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, at the start of that day UTC).
  *
- * Returns undefined when the Item has none of the listed Milestones, or when that Milestone's
- * date cannot be read. There is no fallback to a later listed Milestone in that case: only the
+ * Returns undefined when the Item has no Placement Milestone, which valid data rules out
+ * (ADR-0003), or when its date cannot be read. There is no fallback to a later kind: only the
  * first one the Item has decides where it sits.
  *
  * The Timeline places Items with it, and a Data Source that answers windowed requests can use
  * it to pick the Items within a window by the same rules.
  */
-export function placementTime(
-  item: Item,
-  placementMilestones: readonly string[],
+export function placementTime<Kind extends string>(
+  item: Item<Kind>,
+  milestoneKinds: readonly NoInfer<Kind>[],
 ): number | undefined {
-  return placementTimeIn(item, placementMilestones, calendarTimeModel);
+  return placementTimeIn(item, milestoneKinds, calendarTimeModel);
 }
 
 /** A drawn Item, with the time it is placed at. */
@@ -66,12 +66,12 @@ function defaultItemContent(item: Item): Node[] {
 
 function placeItem(
   item: Item,
-  placementMilestones: readonly string[],
+  milestoneKinds: readonly string[],
   timeModel: TimeModel,
 ): PlacedItem | undefined {
-  // An Item with no Placement Milestone, or one whose date cannot be read, has no place on
-  // the Timeline, so it is left out; the other Items are drawn as usual.
-  const placementMs = placementTimeIn(item, placementMilestones, timeModel);
+  // An Item with no Placement Milestone, or one whose date cannot be read, is left out. The other
+  // Items are drawn as usual.
+  const placementMs = placementTimeIn(item, milestoneKinds, timeModel);
   if (placementMs === undefined) return undefined;
 
   const element = document.createElement("div");
@@ -96,7 +96,7 @@ export interface ThreadBand {
 }
 
 export function createThreadBand(
-  placementMilestones: readonly string[],
+  milestoneKinds: readonly string[],
   timeModel: TimeModel,
 ): ThreadBand {
   const element = document.createElement("div");
@@ -113,7 +113,7 @@ export function createThreadBand(
   return {
     element,
     drawItems(items, range) {
-      placedItems = items.flatMap((item) => placeItem(item, placementMilestones, timeModel) ?? []);
+      placedItems = items.flatMap((item) => placeItem(item, milestoneKinds, timeModel) ?? []);
       position(range);
       element.replaceChildren(...placedItems.map((placed) => placed.element));
     },
