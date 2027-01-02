@@ -1,8 +1,8 @@
-import type { HistoricalDate, Item } from "@chronographia/core";
+import type { HistoricalDate, Item, Tags } from "@chronographia/core";
 
 // A small sample aviation dataset of real aircraft. Dates are plain calendar dates for now;
 // where only the year or month is known, the first day of it stands in until Historical
-// Dates gain a precision. Later tickets add Tags and Item Details, and serve Relations.
+// Dates gain a precision. Later tickets add Item Details, and serve Relations.
 //
 // Each Item's id is an opaque UUID (UUIDv7), as a real backend's might be. Each also carries a
 // readable slug, such as "mig-21", as the dev page's own key under `data` (ADR-0005), so the dev
@@ -38,24 +38,25 @@ export interface SampleItemData {
  * An Item as a dataset author writes it, with Milestones of the declared kinds `Kind` and its slug
  * under `data`. `root` may be left out on a Lineage Root: `insertItem` writes it out as `true`
  * when the Item is inserted (ADR-0004). Give `root: false` for an Item that is only a member of
- * another Lineage.
+ * another Lineage. `tags` may be left out too, and is written out as `{}`.
  */
 export type ItemToInsert<Kind extends string = string> = Omit<
   Item<Kind, SampleItemData>,
-  "root" | "data"
+  "root" | "tags" | "data"
 > & {
   readonly root?: boolean;
+  readonly tags?: Tags;
   readonly data: SampleItemData;
 };
 
 /**
- * Inserts an Item to insert as the Item the dev server stores and serves, with `root` always
- * written out: an Item to insert that leaves it out is a Lineage Root (ADR-0004). This is the only
- * place `root` defaults to `true`; the server serves Items as stored and never fills it in per
- * request.
+ * Inserts an Item to insert as the Item the dev server stores and serves, with `root` and `tags`
+ * always written out: an Item to insert that leaves `root` out is a Lineage Root, and one that
+ * leaves `tags` out has none (ADR-0004). This is the only place either is defaulted; the server
+ * serves Items as stored and never fills them in per request.
  */
 function insertItem<Kind extends string>(item: ItemToInsert<Kind>): Item<Kind, SampleItemData> {
-  return { ...item, root: item.root ?? true };
+  return { ...item, root: item.root ?? true, tags: item.tags ?? {} };
 }
 
 /**
@@ -383,9 +384,45 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
   },
 ];
 
-/** The sample Items as stored and served, each with `root` written out. */
+/**
+ * The sample Items' Tags, by slug: each Item's manufacturer, as it was known when the type first
+ * flew, and its role. Kept apart from the Items to insert so each can grow on its own.
+ */
+const sampleTagsBySlug: Readonly<Record<string, Tags>> = {
+  spitfire: { manufacturer: ["Supermarine"], role: ["military"] },
+  "spitfire-mk-ix": { manufacturer: ["Supermarine"], role: ["military"] },
+  "spitfire-mk-xiv": { manufacturer: ["Supermarine"], role: ["military"] },
+  "spitfire-f-24": { manufacturer: ["Supermarine"], role: ["military"] },
+  seafire: { manufacturer: ["Supermarine"], role: ["military"] },
+  "seafire-f-xv": { manufacturer: ["Supermarine"], role: ["military"] },
+  "seafire-f-47": { manufacturer: ["Supermarine"], role: ["military"] },
+  hurricane: { manufacturer: ["Hawker"], role: ["military"] },
+  "bf-109": { manufacturer: ["Messerschmitt"], role: ["military"] },
+  "miles-m52": { manufacturer: ["Miles"], role: ["research"] },
+  "mig-15": { manufacturer: ["Mikoyan-Gurevich"], role: ["military"] },
+  "f-86": { manufacturer: ["North American"], role: ["military"] },
+  "mig-21": { manufacturer: ["Mikoyan-Gurevich"], role: ["military"] },
+  "mig-21f-13": { manufacturer: ["Mikoyan-Gurevich"], role: ["military"] },
+  "mig-21pf": { manufacturer: ["Mikoyan-Gurevich"], role: ["military"] },
+  "mig-21mf": { manufacturer: ["Mikoyan-Gurevich"], role: ["military"] },
+  "mig-21bis": { manufacturer: ["Mikoyan-Gurevich"], role: ["military"] },
+  "f-4": { manufacturer: ["McDonnell Douglas"], role: ["military"] },
+  "f-4e": { manufacturer: ["McDonnell Douglas"], role: ["military"] },
+  "tu-16": { manufacturer: ["Tupolev"], role: ["military"] },
+  "tu-104": { manufacturer: ["Tupolev"], role: ["civil"] },
+  "tu-95": { manufacturer: ["Tupolev"], role: ["military"] },
+  comet: { manufacturer: ["de Havilland"], role: ["civil"] },
+  // Built jointly, so it has both manufacturers (#31 draws it in each of their Sections).
+  concorde: { manufacturer: ["BAC", "Sud Aviation"], role: ["civil"] },
+  "tu-144": { manufacturer: ["Tupolev"], role: ["civil"] },
+};
+
+/** The sample Items as stored and served, each with `root` and `tags` written out. */
 export const sampleItems: readonly Item<SampleMilestoneKind, SampleItemData>[] =
-  sampleItemsToInsert.map(insertItem);
+  sampleItemsToInsert.map((item) => {
+    const tags = sampleTagsBySlug[item.data.slug];
+    return insertItem(tags === undefined ? item : { ...item, tags });
+  });
 
 /** The Item with the given slug under `data`, or undefined if there is none. */
 export function itemWithSlug<Kind extends string>(

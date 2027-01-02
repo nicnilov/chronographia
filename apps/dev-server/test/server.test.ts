@@ -28,6 +28,7 @@ async function getItems(baseUrl: string, params: Params) {
   const response = await fetch(`${baseUrl}/items?${query}`);
   const body = (await response.json()) as {
     items?: DatasetItem[];
+    sections?: { value: string }[];
     error?: string;
   };
   return {
@@ -281,6 +282,7 @@ describe("dev server windowed queries over a given dataset", () => {
       imageUrl: "",
       description: "",
       root: true,
+      tags: {},
       milestones: { "first-flight": { date: "soon" }, "development-start": { date: "1941-01-01" } },
     },
     {
@@ -290,6 +292,7 @@ describe("dev server windowed queries over a given dataset", () => {
       imageUrl: "",
       description: "",
       root: true,
+      tags: {},
       milestones: { "development-start": { date: "1941-01-01" } },
     },
     {
@@ -299,6 +302,7 @@ describe("dev server windowed queries over a given dataset", () => {
       imageUrl: "",
       description: "",
       root: true,
+      tags: {},
       milestones: { "service-entry": { date: "1972-01-01" } },
     },
   ];
@@ -493,6 +497,7 @@ describe("dev server Lineage queries over a given graph", () => {
       imageUrl: "",
       description: "",
       root,
+      tags: {},
       milestones: { "first-flight": { date: "1950-01-01" } },
     };
   }
@@ -634,5 +639,80 @@ describe("dev server request log", () => {
       "GET /items?from=1940-01-01T00:00:00.000Z&to=1945-01-01T00:00:00.000Z&milestoneKind=first-flight",
     );
     expect(lines[0]).toMatch(/ -> 200$/);
+  });
+});
+
+describe("dev server Section lists", () => {
+  function item(id: string, manufacturers: readonly string[], firstFlight: string): DatasetItem {
+    return {
+      id,
+      title: id,
+      imageUrl: "",
+      description: "",
+      root: true,
+      tags: { manufacturer: manufacturers, role: ["military"] },
+      milestones: { "first-flight": { date: firstFlight } },
+    };
+  }
+
+  const items = [
+    item("spitfire", ["Supermarine"], "1936-03-05"),
+    item("hurricane", ["Hawker"], "1935-11-06"),
+    item("mig-21", ["Mikoyan-Gurevich"], "1955-02-14"),
+    { ...item("mig-21f-13", ["Mikoyan-Gurevich", "Znamya Truda"], "1958-01-01"), root: false },
+  ];
+  const relations = [{ from: "mig-21f-13", to: "mig-21", kind: "variant-of" }];
+  const window = { from: "1950-01-01", to: "1960-01-01", milestoneKind: "first-flight" };
+
+  it("includes the Thread's complete Section list in a windowed response, whatever the window holds", async () => {
+    const baseUrl = await start({ dataset: { items, relations } });
+
+    const { status, ids, body } = await getItems(baseUrl, { ...window, groupBy: "manufacturer" });
+
+    expect(status).toBe(200);
+    expect(ids).toEqual(["mig-21"]);
+    // Only the Main View's Items, its Lineage Roots, give it Sections.
+    expect(body.sections).toEqual([
+      { value: "Hawker" },
+      { value: "Mikoyan-Gurevich" },
+      { value: "Supermarine" },
+    ]);
+  });
+
+  it("lists a Lineage's Sections from its own Items", async () => {
+    const baseUrl = await start({ dataset: { items, relations } });
+
+    const { body } = await getItems(baseUrl, {
+      ...window,
+      lineage: "mig-21",
+      lineageRelation: "variant-of",
+      groupBy: "manufacturer",
+    });
+
+    expect(body.sections).toEqual([{ value: "Mikoyan-Gurevich" }, { value: "Znamya Truda" }]);
+  });
+
+  it("lists no Sections without a groupBy key", async () => {
+    const baseUrl = await start({ dataset: { items, relations } });
+
+    const { body } = await getItems(baseUrl, window);
+
+    expect(body.sections).toEqual([]);
+  });
+
+  it("divides the sample Main View by manufacturer, across several manufacturers", async () => {
+    const baseUrl = await start();
+
+    const { body } = await getItems(baseUrl, { groupBy: "manufacturer" });
+    const values = body.sections?.map((section) => section.value);
+
+    expect(values).toEqual(
+      expect.arrayContaining(["Supermarine", "Messerschmitt", "Mikoyan-Gurevich", "Tupolev"]),
+    );
+    // Every Root has a manufacturer and a role, so each is in a Section.
+    for (const served of body.items ?? []) {
+      expect(served.tags.manufacturer?.length).toBeGreaterThan(0);
+      expect(served.tags.role?.length).toBeGreaterThan(0);
+    }
   });
 });

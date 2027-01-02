@@ -25,6 +25,14 @@ export const rootLeftOut: ItemToInsert<SampleMilestoneKind> = {
   milestones: { "first-flight": { date: "1955-02-14" } },
 };
 
+// An Item to insert may give its Tags, or leave them out to have none: `tags` is written out as
+// `{}` when the Item is inserted (ADR-0004).
+export const withTags: ItemToInsert<SampleMilestoneKind> = {
+  ...fields,
+  tags: { manufacturer: ["Mikoyan-Gurevich"], role: ["military"] },
+  milestones: { "first-flight": { date: "1955-02-14" } },
+};
+
 // Every sample Item carries its slug under `data`, for the dev page's URLs.
 // @ts-expect-error `data` with the slug is required.
 export const slugLeftOut: ItemToInsert<SampleMilestoneKind> = {
@@ -54,7 +62,8 @@ export const undeclaredKind: ItemToInsert<SampleMilestoneKind> = {
   milestones: { "first-flight": { date: "1955-02-14" }, rollout: { date: "1954-12-01" } },
 };
 
-// A stored dataset is not made of Items to insert: each of its Items has `root` written out.
+// A stored dataset is not made of Items to insert: each of its Items has `root` and `tags` written
+// out.
 export const storedWithoutRoot: Dataset<SampleMilestoneKind> = {
   // @ts-expect-error A stored Item always carries `root`.
   items: [rootLeftOut],
@@ -62,6 +71,6 @@ export const storedWithoutRoot: Dataset<SampleMilestoneKind> = {
 };
 
 export const stored: Dataset<SampleMilestoneKind> = {
-  items: [{ ...rootLeftOut, root: true } satisfies Item<SampleMilestoneKind>],
+  items: [{ ...rootLeftOut, root: true, tags: {} } satisfies Item<SampleMilestoneKind>],
   relations: [],
 };

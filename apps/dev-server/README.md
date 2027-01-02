@@ -15,7 +15,7 @@ Answers `{ "status": "ok" }`.
 
 ### `GET /items`
 
-Answers with a `ThreadWindow` from `@chronographia/core`: `{ "items": Item[] }`, in dataset order. Every Item is served as stored, with its `root` flag written out (see [Lineages in the dataset](#lineages-in-the-dataset)) and its slug under `data` (see [Ids and slugs](#ids-and-slugs)).
+Answers with a `ThreadWindow` from `@chronographia/core`: `{ "items": Item[], "sections": Section[] }`, with the Items in dataset order. Every Item is served as stored, with its `root` flag written out (see [Lineages in the dataset](#lineages-in-the-dataset)) and its slug under `data` (see [Ids and slugs](#ids-and-slugs)).
 
 A request that names no Lineage is for the Main View, so it is answered with the Lineage Roots only: the Items with `root: true`. With no window either, every Lineage Root is served. A windowed request names the window and the Timeline's declared Milestone kinds:
 
@@ -66,6 +66,16 @@ The Lineage is the Root and every Item reachable from it along Relations of the 
 Like the Milestone kinds, the Lineage Relation kinds are configured on the Timeline, so each request carries them.
 
 A Lineage request with no `lineageRelation`, or whose `lineage` is an Item that is not a Lineage Root, gets `400`. An unknown `lineage` gets `404`, and so does a slug, such as `lineage=spitfire`: the server looks Lineage Roots up by id only.
+
+### Sections: `GET /items?groupBy=...`
+
+A request naming a Tag key in `groupBy`, such as `groupBy=manufacturer`, gets the Thread's complete Section list in `sections`: one `{ "value": ... }` per value the key has among all the Thread's Items (the Lineage Roots for the Main View, the Lineage's Items for a Lineage request), whatever the window. So every windowed response repeats the same list, and a Section is listed even where the window has none of its Items. Sections are in alphabetical order, which is the order the Timeline shows them in. Without `groupBy`, `sections` is empty.
+
+```sh
+curl "http://localhost:3001/items?groupBy=manufacturer&from=1940-01-01&to=1945-01-01&milestoneKind=first-flight"
+```
+
+Each sample Item carries a manufacturer and a role Tag, such as `{ "manufacturer": ["Supermarine"], "role": ["military"] }`. They are written in `sampleTagsBySlug` in `src/sample-dataset.ts`, by slug, and `insertItem` writes `tags` out on every Item, as `{}` on one with none (ADR-0004). Concorde has two manufacturers.
 
 ### `GET /items/by-slug/<slug>`
 
