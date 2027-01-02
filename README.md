@@ -89,6 +89,22 @@ The Timeline keeps the height of the element it mounts into: it sets `height: 10
 
 An open Card is placed in the scrolled content, so it scrolls along with its Item.
 
+## Drawing Relations
+
+Each window a Data Source answers with carries `relations`: the Relations that touch its Items, each a `from` and a `to` Item id and a `kind`, such as `variant-of`. The Timeline keeps every Relation it is sent, once by `from`, `to` and `kind`, and draws each whose two ends are both drawn, whichever windows they came in. A Relation whose other end isn't drawn yet is not drawn.
+
+Each Relation is drawn as an elbow connector, across, then up or down, then across, in one SVG layer above the Items. It leaves the right edge of the earlier box, halfway down it, and reaches the left edge of the later one, turning halfway between them. Which way the Relation points plays no part in its shape. When the two boxes overlap across, as Items in different Tiers can, it joins their left edges instead, turning just left of both. Connectors follow their Items as the Timeline pans, zooms and restacks, and may overlap one another. Relations never affect where Items are placed. The layer lets clicks through to the Items beneath it.
+
+`relationCornerRadiusPx` in `createTimeline` rounds the corners; left out, they are square. Style connectors with CSS:
+
+| Selector | Element |
+| --- | --- |
+| `svg.chronographia-relations` | The layer |
+| `path.chronographia-relation` | A connector; the Timeline sets `fill="none"` and `stroke="currentColor"` |
+| `.chronographia-relation-<kind>`, such as `.chronographia-relation-variant-of` | A connector of that kind, when the kind has no whitespace |
+
+Each connector also carries its Relation as `data-relation-from`, `data-relation-to` and `data-relation-kind`.
+
 ## Styling the axis
 
 The axis marks time in two rows: minor ticks at every step (days, months, years...) and major ticks naming the larger unit they fall in (the month above a row of days, the year above a row of months). `@chronographia/core` ships no stylesheet. It sets only what positioning needs, `position: sticky` at the top on the axis, so it stays in view while the Threads scroll vertically, and `position: absolute` with a `left` on each tick, and leaves everything else to the host page. Without host CSS the two rows sit on top of each other and their labels overlap, so give the axis a height and a background, and put one row at the top and the other at the bottom:

@@ -330,28 +330,20 @@ describe("Relations", () => {
     );
 
     const d = relationPaths()[0]?.getAttribute("d") ?? "";
-    // Straight segments stop 10 px short of each corner at 401.3 px across, and a curve turns
+    // Each command with its numbers, rounded to a hundredth of a pixel.
+    const commands = [...d.matchAll(/([A-Z])([^A-Z]*)/g)].map(([, command, numbers]) => [
+      command,
+      ...(numbers?.trim().split(/\s+/) ?? []).map((text) => Math.round(Number(text) * 100) / 100),
+    ]);
+    // Straight segments stop 10 px short of each corner, at 401.3 px across, and a curve turns
     // each corner.
-    const numbers = (d.match(/-?[\d.]+/g) ?? []).map(
-      (text) => Math.round(Number(text) * 100) / 100,
-    );
-    expect(d.match(/[A-Z]/g)).toEqual(["M", "L", "Q", "L", "Q", "H"]);
-    expect(numbers).toEqual([
-      321.5,
-      90, // start, at the Spitfire's right edge
-      391.3,
-      90, // 10 px before the first corner
-      401.3,
-      90,
-      401.3,
-      80, // round the first corner
-      401.3,
-      40, // 10 px before the second corner
-      401.3,
-      30,
-      411.3,
-      30, // round the second corner
-      481.1, // the Meteor's left edge
+    expect(commands).toEqual([
+      ["M", 321.5, 90],
+      ["L", 391.3, 90],
+      ["Q", 401.3, 90, 401.3, 80],
+      ["L", 401.3, 40],
+      ["Q", 401.3, 30, 411.3, 30],
+      ["H", 481.1],
     ]);
   });
 });
