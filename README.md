@@ -83,7 +83,7 @@ Nor is an Item drawn whose Placement Milestone has a date that can't be read: th
 
 Each bar is a `.chronographia-span` element, a sibling of its Item in the Thread, with the Item's id in `data-item-id` and the Span's kinds in `data-span-start` and `data-span-end`, so host CSS can style each Span its own way. The Timeline sets only its `position`, `left`, `right` and `top`, and leaves its look, height included, to the host page: without host CSS a bar has no height and doesn't show.
 
-A bar sits just below its Item's box, and an Item with several Spans has its bars one below another, in the order `spans` gives. When Items are stacked, a bar counts as part of its Item's box: the box covers the time of the Item and of its bars, and is as tall as both together, so no other Item is drawn over a bar. Clicking a bar opens its Item's Card, as clicking the Item does. The dev page draws the service periods of the sample aircraft this way.
+A bar sits in its Item's Tier, along the bottom of the Item's box, and an Item with several Spans has its bars one below another, in the order `spans` gives, the last along the bottom of the box. Bars are drawn behind every Item: in the Thread they come before all the Items, so any Item, its own or another, is drawn over a bar where they meet. They play no part in stacking: Items are stacked by their own boxes, into the same Tiers as with no Spans. Clicking a bar opens its Item's Card, as clicking the Item does; clicking an Item drawn over a bar opens that Item's. The dev page draws the service periods of the sample aircraft this way.
 
 ## Stacking Items
 

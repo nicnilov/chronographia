@@ -129,22 +129,25 @@ function placeItem<Kind extends string, Data>(
 }
 
 /**
- * A drawn Item's box as stacked: its Tier, the time it covers, and how tall it is. The box holds
- * the Item with its Span bars below it, one under another, and covers the time of both.
+ * A drawn Item's box as stacked: its Tier, the time it covers, and how tall it is. The box is the
+ * Item's own: its Span bars are drawn behind the Items and play no part in stacking.
  */
 interface StackedBox {
   readonly tier: number;
   readonly extent: IntervalMs;
   readonly heightPx: number;
-  /** How far below the top of the box each of the Item's Span bars sits. */
+  /**
+   * How far below the top of the box each of the Item's Span bars sits: one below another, the
+   * last along the bottom of the box.
+   */
   readonly barOffsetsPx: readonly number[];
 }
 
 /**
  * Stacks drawn Items, whose elements are in the document, so that no two boxes overlap: each
  * Item's box covers a stretch of time at the current zoom, and `stacking` gives it a Tier,
- * leaving the `alreadyTiered` boxes in theirs. Returns each of `placedItems` with its box as
- * stacked.
+ * leaving the `alreadyTiered` boxes in theirs. Span bars are left out, so the Tiers are as they
+ * would be with no Spans. Returns each of `placedItems` with its box as stacked.
  */
 function stackItems(
   placedItems: readonly PlacedItem[],
@@ -154,17 +157,19 @@ function stackItems(
 ): [PlacedItem, StackedBox][] {
   const measured = placedItems.map((placed) => {
     const itemBox = placed.element.getBoundingClientRect();
-    let startMs = placed.placementMs;
-    let endMs = placed.placementMs + itemBox.width * msPerPx;
-    let heightPx = itemBox.height;
-    const barOffsetsPx: number[] = [];
-    for (const bar of placed.spanBars) {
-      startMs = Math.min(startMs, bar.startMs);
-      endMs = Math.max(endMs, bar.endMs);
-      barOffsetsPx.push(heightPx);
-      heightPx += bar.element.getBoundingClientRect().height;
-    }
-    return { placed, extent: { startMs, endMs }, heightPx, barOffsetsPx };
+    const extent = {
+      startMs: placed.placementMs,
+      endMs: placed.placementMs + itemBox.width * msPerPx,
+    };
+    const heightPx = itemBox.height;
+    const barHeightsPx = placed.spanBars.map((bar) => bar.element.getBoundingClientRect().height);
+    let barTopPx = heightPx - barHeightsPx.reduce((sum, barHeightPx) => sum + barHeightPx, 0);
+    const barOffsetsPx = barHeightsPx.map((barHeightPx) => {
+      const offsetPx = barTopPx;
+      barTopPx += barHeightPx;
+      return offsetPx;
+    });
+    return { placed, extent, heightPx, barOffsetsPx };
   });
   const tiers = stacking(
     measured.map(({ extent }) => extent),
@@ -289,15 +294,14 @@ export function createThreadBand<Kind extends string, Data>(
         if (placed) newItems.push(placed);
       }
       if (newItems.length === 0) return;
+      const firstDrawnItem = placedItems[0]?.element;
       placedItems = [...placedItems, ...newItems];
-      // In the document first, so their boxes can be measured for stacking.
-      // Each Item's bars go before it, so the Item is drawn over them where they meet.
-      element.append(
-        ...newItems.flatMap((placed) => [
-          ...placed.spanBars.map((bar) => bar.element),
-          placed.element,
-        ]),
-      );
+      // In the document first, so their boxes can be measured for stacking. Every bar goes
+      // before every Item, so the Items are drawn over the bars wherever they meet.
+      const newBars = newItems.flatMap((placed) => placed.spanBars.map((bar) => bar.element));
+      if (firstDrawnItem) firstDrawnItem.before(...newBars);
+      else element.append(...newBars);
+      element.append(...newItems.map((placed) => placed.element));
       const { widthPx, stackedAtScale } = measureScale(range);
       if (stackedAtScale) {
         // Stacked around the drawn Items, which keep their Tiers, so none jumps while panning.

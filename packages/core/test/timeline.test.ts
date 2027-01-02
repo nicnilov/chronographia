@@ -2573,7 +2573,7 @@ describe("Spans", () => {
     }
   });
 
-  describe("stacked with their Items", () => {
+  describe("drawn behind the Items", () => {
     // As in "Stacking Items": 730.5 px across the default 7305-day range, one pixel to 10 days,
     // with each Item's box 96 px wide, covering 960 days, and 60 px tall. The host's CSS makes
     // each bar 8 px tall.
@@ -2591,7 +2591,7 @@ describe("Spans", () => {
       vi.restoreAllMocks();
     });
 
-    /** First flown 1943-03-05, 4811 days in: clear of the Spitfire's box, but not of its bar. */
+    /** First flown 1943-03-05, 4811 days in: clear of the Spitfire's box, though not of its bar. */
     const meteor = item({ id: "meteor", milestones: { "first-flight": { date: "1943-03-05" } } });
     /** First flown 1935-11-06, 120 days before the Spitfire: their boxes overlap. */
     const hurricane = item({
@@ -2609,34 +2609,28 @@ describe("Spans", () => {
       return container.querySelector<HTMLElement>(".chronographia-thread")?.style.height;
     }
 
-    it("stacks an Item below another whose bar its box would overlap", async () => {
+    /** Whether every bar comes before every Item in the document, so each Item is drawn over them. */
+    function barsBeforeItems(): boolean {
+      const items = renderedItems();
+      return renderedBars().every((bar) =>
+        items.every(
+          (element) =>
+            (bar.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+        ),
+      );
+    }
+
+    it("stacks an Item beside another whose bar its box overlaps, as if there were no bars", async () => {
       await mountWithItems([spitfireInService, meteor]);
 
-      // The Spitfire's Tier is as tall as its box and bar together.
-      expect(tops()).toEqual({ spitfire: "0px", meteor: "68px" });
-      expect(threadHeight()).toBe("128px");
+      expect(tops()).toEqual({ spitfire: "0px", meteor: "0px" });
+      // The Tier is as tall as the Items' boxes alone.
+      expect(threadHeight()).toBe("60px");
     });
 
-    it("draws the bar just below its Item's box, in the Item's Tier", async () => {
-      await mountWithItems([spitfireInService, meteor, hurricane]);
-
-      // The Hurricane's box overlaps the Spitfire's, which goes in the second Tier. The Meteor
-      // clears the Hurricane, so it shares the first.
-      expect(tops()).toEqual({ spitfire: "60px", meteor: "0px", hurricane: "0px" });
-      expect(renderedBars()[0]?.style.top).toBe("120px");
-      expect(threadHeight()).toBe("128px");
-    });
-
-    it("stacks an Item's several bars one below another", async () => {
-      await mountWithItems([spitfireInService], [development, servicePeriod]);
-
-      expect(renderedBars().map((bar) => bar.style.top)).toEqual(["60px", "68px"]);
-      expect(threadHeight()).toBe("76px");
-    });
-
-    it("stacks an Item below another whose bar starts before that Item's box", async () => {
+    it("stacks an Item beside another whose bar starts before that Item's box", async () => {
       // The Gladiator's box covers 1247 to 2207 days in, clear of the Spitfire's box from 2255,
-      // but the Spitfire's bar reaches back to its development start, 1096 days in.
+      // though the Spitfire's bar reaches back to its development start, 1096 days in.
       const spitfireInDevelopment = item({
         id: "spitfire",
         milestones: {
@@ -2656,7 +2650,69 @@ describe("Spans", () => {
       fake.lastRequest().respond({ items: [spitfireInDevelopment, gladiator] });
       await settle();
 
-      expect(tops()).toEqual({ spitfire: "0px", gladiator: "68px" });
+      expect(tops()).toEqual({ spitfire: "0px", gladiator: "0px" });
+    });
+
+    it("draws the bar along the bottom of its Item's box, in the Item's Tier", async () => {
+      await mountWithItems([spitfireInService, meteor, hurricane]);
+
+      // The Hurricane's box overlaps the Spitfire's, which goes in the second Tier. The Meteor
+      // clears the Hurricane, so it shares the first.
+      expect(tops()).toEqual({ spitfire: "60px", meteor: "0px", hurricane: "0px" });
+      // The bar's bottom meets the bottom of the Spitfire's box, at 120 px.
+      expect(renderedBars()[0]?.style.top).toBe("112px");
+      expect(threadHeight()).toBe("120px");
+    });
+
+    it("draws an Item's several bars one below another, the last along the bottom of its box", async () => {
+      await mountWithItems([spitfireInService], [development, servicePeriod]);
+
+      expect(renderedBars().map((bar) => bar.style.top)).toEqual(["44px", "52px"]);
+      expect(threadHeight()).toBe("60px");
+    });
+
+    it("draws every bar behind every Item", async () => {
+      // The Spitfire comes after the others, so its bar must still go before them.
+      await mountWithItems([meteor, hurricane, spitfireInService]);
+
+      expect(renderedBars()).toHaveLength(1);
+      expect(barsBeforeItems()).toBe(true);
+    });
+
+    it("draws the bars of Items loaded later behind the Items already drawn", async () => {
+      const fake = await mountWithItems([meteor]);
+      const thread = container.querySelector<HTMLElement>(".chronographia-thread");
+      if (!thread) throw new Error("No Thread rendered");
+
+      // Dragging right across the whole width pans 7305 days earlier, bringing a new window in.
+      thread.dispatchEvent(pointer("pointerdown", 0));
+      thread.dispatchEvent(pointer("pointermove", 365));
+      thread.dispatchEvent(pointer("pointermove", 730.5));
+      thread.dispatchEvent(pointer("pointerup", 730.5));
+      for (const pending of fake.requests.slice(1)) pending.respond({ items: [spitfireInService] });
+      await settle();
+
+      expect(renderedItems().map((element) => element.dataset.itemId)).toEqual([
+        "meteor",
+        "spitfire",
+      ]);
+      expect(renderedBars()).toHaveLength(1);
+      expect(barsBeforeItems()).toBe(true);
+    });
+
+    it("opens the Card of an Item drawn over another's bar when it is clicked", async () => {
+      await mountWithItems([spitfireInService, meteor]);
+      const meteorElement = renderedItems().find((element) => element.dataset.itemId === "meteor");
+      if (!meteorElement) throw new Error("No Meteor rendered");
+
+      meteorElement.dispatchEvent(pointer("pointerdown", 500));
+      meteorElement.dispatchEvent(pointer("pointerup", 500));
+      meteorElement.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, clientX: 500 }),
+      );
+
+      const cards = [...container.querySelectorAll<HTMLElement>(".chronographia-card")];
+      expect(cards.map((card) => card.dataset.itemId)).toEqual(["meteor"]);
     });
   });
 

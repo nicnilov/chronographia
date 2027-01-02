@@ -36,8 +36,9 @@ export interface TimelineOptions<Kind extends string = string, Data = unknown> {
    * `[{ start: "service-entry", end: "retired" }]`. An Item with both Milestones of a Span is
    * drawn with a bar, of class `chronographia-span`, covering the time between them, alongside
    * the Item. An Item missing either Milestone, or one whose dates can't be read or whose end
-   * comes before its start, has no bar for that Span, and is drawn as usual. Clicking a bar acts
-   * as clicking its Item. Left out, no bars are drawn.
+   * comes before its start, has no bar for that Span, and is drawn as usual. Bars are drawn
+   * behind every Item, along the bottom of their own Item's box, and play no part in stacking.
+   * Clicking a bar acts as clicking its Item. Left out, no bars are drawn.
    */
   readonly spans?: readonly Span<NoInfer<Kind>>[];
   /**
