@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  type CardRenderInput,
   createTimeline,
   type DataSource,
   type Item,
+  type ItemDetails,
+  type ItemDetailsRequest,
   type Milestones,
   type ThreadRequest,
   type ThreadWindow,
@@ -21,16 +24,28 @@ function scriptedDataSource() {
     respond(window: ThreadWindow): void;
     fail(error: unknown): void;
   }[] = [];
+  const detailsRequests: {
+    readonly request: ItemDetailsRequest;
+    respond(details: ItemDetails): void;
+    fail(error: unknown): void;
+  }[] = [];
   const dataSource: DataSource = {
     loadThread(request) {
       return new Promise<ThreadWindow>((resolve, reject) => {
         requests.push({ request, respond: resolve, fail: reject });
       });
     },
+    loadItemDetails(request) {
+      return new Promise<ItemDetails>((resolve, reject) => {
+        detailsRequests.push({ request, respond: resolve, fail: reject });
+      });
+    },
   };
   return {
     dataSource,
     requests,
+    /** The requests for Item Details, in the order they reached the Data Source. */
+    detailsRequests,
     lastRequest() {
       const last = requests.at(-1);
       if (!last) throw new Error("No request reached the Data Source");
@@ -1830,9 +1845,207 @@ describe("Cards", () => {
       });
     });
 
-    // The library does not load Item Details yet; "Item Details on Card open" (#17) adds them
-    // to what the renderer is given and renders the open Card again when they arrive.
-    it.todo("renders the open Card again with its Item Details once they arrive");
+    it("renders the open Card again with its Item Details once they arrive", async () => {
+      const received: CardRenderInput[] = [];
+      const fake = await mountWithItems([spitfire], {
+        renderCard: (input) => {
+          received.push(input);
+          const { itemDetails } = input;
+          return document.createTextNode(
+            itemDetails.status === "loaded"
+              ? `Host card with ${itemDetails.details.longDescription}`
+              : `Host card ${itemDetails.status}`,
+          );
+        },
+      });
+      click(renderedItem("spitfire"));
+      expect(openCard().textContent).toContain("Host card loading");
+
+      const details: ItemDetails = { longDescription: "the long story", images: [] };
+      fake.detailsRequests[0]?.respond(details);
+      await settle();
+
+      expect(received.map(({ item, itemDetails }) => [item.id, itemDetails])).toEqual([
+        ["spitfire", { status: "loading" }],
+        ["spitfire", { status: "loaded", details }],
+      ]);
+      expect(openCard().textContent).toContain("Host card with the long story");
+      expect(openCard().textContent).not.toContain("Host card loading");
+    });
+
+    it("is not called for Item Details that arrive after their Card has closed or switched", async () => {
+      const rendered: string[] = [];
+      const fake = await mountWithItems([spitfire, hurricane], {
+        renderCard: ({ item, itemDetails }) => {
+          rendered.push(`${item.id} ${itemDetails.status}`);
+          return document.createTextNode(`Host card for ${item.id}`);
+        },
+      });
+      click(renderedItem("spitfire"));
+      click(renderedItem("hurricane"));
+      openCard().querySelector<HTMLElement>(".chronographia-card-close")?.click();
+
+      const details: ItemDetails = { longDescription: "late", images: [] };
+      fake.detailsRequests[0]?.respond(details);
+      fake.detailsRequests[1]?.fail(new Error("late"));
+      await settle();
+
+      expect(rendered).toEqual(["spitfire loading", "hurricane loading"]);
+    });
+
+    it("renders the open Card again with a failed state when its Item Details fail to load", async () => {
+      const received: CardRenderInput["itemDetails"][] = [];
+      const fake = await mountWithItems([spitfire], {
+        renderCard: ({ itemDetails }) => {
+          received.push(itemDetails);
+          return document.createTextNode(`Host card ${itemDetails.status}`);
+        },
+      });
+      click(renderedItem("spitfire"));
+
+      const error = new Error("offline");
+      fake.detailsRequests[0]?.fail(error);
+      await settle();
+
+      expect(received).toEqual([{ status: "loading" }, { status: "failed", error }]);
+      expect(openCard().textContent).toBe("×Host card failed");
+    });
+  });
+
+  describe("Item Details", () => {
+    it("asks the Data Source once for the opened Item's Item Details", async () => {
+      const fake = await mountWithItems([spitfire, hurricane]);
+
+      click(renderedItem("spitfire"));
+
+      expect(fake.detailsRequests.map(({ request }) => request.itemId)).toEqual(["spitfire"]);
+    });
+
+    /** Item Details for the Spitfire, as a Data Source would answer. */
+    const spitfireDetails: ItemDetails = {
+      longDescription: "Long description of spitfire",
+      images: [{ url: "https://example.test/spitfire-cockpit.png", caption: "The cockpit" }],
+    };
+
+    function longDescription(card: HTMLElement): string | null | undefined {
+      return card.querySelector(".chronographia-card-long-description")?.textContent;
+    }
+
+    it("shows the Card at once with a loading note, then fills in the Item Details when they arrive", async () => {
+      const fake = await mountWithItems([spitfire]);
+
+      click(renderedItem("spitfire"));
+
+      const card = openCard();
+      expect(card.querySelector(".chronographia-card-title")?.textContent).toBe(
+        "Title of spitfire",
+      );
+      expect(card.querySelector(".chronographia-card-details")?.getAttribute("aria-busy")).toBe(
+        "true",
+      );
+      expect(longDescription(card)).toBeUndefined();
+
+      fake.detailsRequests[0]?.respond(spitfireDetails);
+      await settle();
+
+      expect(openCard()).toBe(card);
+      expect(card.querySelector(".chronographia-card-title")?.textContent).toBe(
+        "Title of spitfire",
+      );
+      expect(longDescription(card)).toBe("Long description of spitfire");
+      const image = card.querySelector<HTMLImageElement>(".chronographia-card-details-image");
+      expect(image?.src).toBe("https://example.test/spitfire-cockpit.png");
+      expect(image?.alt).toBe("The cockpit");
+      expect(card.querySelector("[aria-busy]")).toBeNull();
+    });
+
+    it("shows that the Item Details could not be loaded when the Data Source fails", async () => {
+      const fake = await mountWithItems([spitfire]);
+      click(renderedItem("spitfire"));
+
+      fake.detailsRequests[0]?.fail(new Error("offline"));
+      await settle();
+
+      const card = openCard();
+      expect(card.querySelector(".chronographia-card-details-failed")).not.toBeNull();
+      expect(card.querySelector("[aria-busy]")).toBeNull();
+      expect(card.querySelector(".chronographia-card-title")?.textContent).toBe(
+        "Title of spitfire",
+      );
+    });
+
+    it("ignores Item Details that arrive after their Card has closed", async () => {
+      const fake = await mountWithItems([spitfire]);
+      click(renderedItem("spitfire"));
+      const pending = fake.detailsRequests[0];
+      openCard().querySelector<HTMLElement>(".chronographia-card-close")?.click();
+      expect(pending?.request.signal.aborted).toBe(true);
+
+      pending?.respond(spitfireDetails);
+      await settle();
+
+      expect(cards()).toHaveLength(0);
+      expect(container.textContent).not.toContain("Long description of spitfire");
+    });
+
+    it("ignores Item Details that arrive after the Card has switched to another Item", async () => {
+      const fake = await mountWithItems([spitfire, hurricane]);
+      click(renderedItem("spitfire"));
+      click(renderedItem("hurricane"));
+      const [forSpitfire, forHurricane] = fake.detailsRequests;
+      expect(forSpitfire?.request.signal.aborted).toBe(true);
+      expect(forHurricane?.request.itemId).toBe("hurricane");
+
+      forSpitfire?.respond(spitfireDetails);
+      await settle();
+
+      const card = openCard();
+      expect(card.dataset.itemId).toBe("hurricane");
+      expect(longDescription(card)).toBeUndefined();
+      expect(card.querySelector(".chronographia-card-details")?.getAttribute("aria-busy")).toBe(
+        "true",
+      );
+
+      forHurricane?.respond({ longDescription: "Long description of hurricane", images: [] });
+      await settle();
+
+      expect(longDescription(openCard())).toBe("Long description of hurricane");
+    });
+
+    it("ignores a failure that arrives after its Card has closed", async () => {
+      const fake = await mountWithItems([spitfire]);
+      click(renderedItem("spitfire"));
+      openCard().querySelector<HTMLElement>(".chronographia-card-close")?.click();
+
+      // A fetch-based Data Source rejects like this once its signal is aborted. Vitest fails the
+      // test if the rejection goes unhandled.
+      fake.detailsRequests[0]?.fail(new DOMException("The operation was aborted.", "AbortError"));
+      await settle();
+
+      expect(cards()).toHaveLength(0);
+    });
+
+    it("asks again each time the Card opens", async () => {
+      const fake = await mountWithItems([spitfire]);
+      click(renderedItem("spitfire"));
+      openCard().querySelector<HTMLElement>(".chronographia-card-close")?.click();
+
+      click(renderedItem("spitfire"));
+
+      expect(fake.detailsRequests.map(({ request }) => request.itemId)).toEqual([
+        "spitfire",
+        "spitfire",
+      ]);
+    });
+
+    it("aborts a pending request for Item Details when the Timeline is destroyed", async () => {
+      const fake = await mountWithItems([spitfire]);
+      click(renderedItem("spitfire"));
+
+      timeline?.destroy();
+
+      expect(fake.detailsRequests[0]?.request.signal.aborted).toBe(true);
+    });
   });
 
   describe("scrolling with the wheel", () => {
