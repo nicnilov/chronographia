@@ -35,8 +35,9 @@ export interface TimelineOptions<Kind extends string = string, Data = unknown> {
    * The Spans to draw, each a pair of declared Milestone kinds, such as
    * `[{ start: "service-entry", end: "retired" }]`. An Item with both Milestones of a Span is
    * drawn with a bar, of class `chronographia-span`, covering the time between them, alongside
-   * its marker. An Item missing either Milestone, or whose second one comes before the first, has
-   * no bar for that Span. Left out, no bars are drawn.
+   * the Item. An Item missing either Milestone, or one whose dates can't be read or whose end
+   * comes before its start, has no bar for that Span, and is drawn as usual. Clicking a bar acts
+   * as clicking its Item. Left out, no bars are drawn.
    */
   readonly spans?: readonly Span<NoInfer<Kind>>[];
   /**
@@ -150,7 +151,7 @@ export function createTimeline<const Kind extends string, Data = unknown>(
   root.append(axis.element);
   axis.render(range);
 
-  const thread = createThreadBand<Kind, Data>(milestoneKinds, timeModel, options.spans ?? []);
+  const thread = createThreadBand<Kind, Data>(milestoneKinds, options.spans ?? [], timeModel);
   root.append(thread.element);
 
   const card = createCardPopup<Kind, Data>(root, options.renderCard);
@@ -213,7 +214,7 @@ export function createTimeline<const Kind extends string, Data = unknown>(
   });
   // The same drag scrolls the Threads vertically when they are taller than the Timeline.
   scrollByDragging(root);
-  // Clicking an Item opens its Card, replacing any open one; clicking elsewhere on the
+  // Clicking an Item, or one of its Span bars, opens its Card, replacing any open one; clicking elsewhere on the
   // Timeline closes it. The Card handles the clicks that belong to it.
   clickWithoutDragging(root, (pressedNode, event) => {
     if (card.ownsClick(pressedNode, event)) return;

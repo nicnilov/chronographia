@@ -130,7 +130,7 @@ function placeItem<Kind extends string, Data>(
 
 /**
  * A drawn Item's box as stacked: its Tier, the time it covers, and how tall it is. The box holds
- * the Item's marker with its Span bars below it, one under another, and covers the time of both.
+ * the Item with its Span bars below it, one under another, and covers the time of both.
  */
 interface StackedBox {
   readonly tier: number;
@@ -153,10 +153,10 @@ function stackItems(
   alreadyTiered: readonly TieredExtent[],
 ): [PlacedItem, StackedBox][] {
   const measured = placedItems.map((placed) => {
-    const marker = placed.element.getBoundingClientRect();
+    const itemBox = placed.element.getBoundingClientRect();
     let startMs = placed.placementMs;
-    let endMs = placed.placementMs + marker.width * msPerPx;
-    let heightPx = marker.height;
+    let endMs = placed.placementMs + itemBox.width * msPerPx;
+    let heightPx = itemBox.height;
     const barOffsetsPx: number[] = [];
     for (const bar of placed.spanBars) {
       startMs = Math.min(startMs, bar.startMs);
@@ -221,7 +221,7 @@ export interface ThreadBand<Kind extends string = string, Data = unknown> {
    * between Tiers. Returns whether they were stacked anew.
    */
   position(range: VisibleRange): boolean;
-  /** The drawn Item that `node` is part of, if any. */
+  /** The drawn Item that `node` is part of, in the Item itself or one of its Span bars, if any. */
   placedItemAt(node: Node): PlacedItem<Kind, Data> | undefined;
   /** The drawn Item with this id, if any. */
   placedItemWithId(id: string): PlacedItem<Kind, Data> | undefined;
@@ -229,8 +229,8 @@ export interface ThreadBand<Kind extends string = string, Data = unknown> {
 
 export function createThreadBand<Kind extends string, Data>(
   milestoneKinds: readonly Kind[],
-  timeModel: TimeModel,
   spans: readonly Span<Kind>[],
+  timeModel: TimeModel,
   stacking: Stacking = firstFreeTier,
 ): ThreadBand<Kind, Data> {
   const element = document.createElement("div");
@@ -311,7 +311,11 @@ export function createThreadBand<Kind extends string, Data>(
     },
     position,
     placedItemAt(node) {
-      return placedItems.find((placed) => placed.element.contains(node));
+      return placedItems.find(
+        (placed) =>
+          placed.element.contains(node) ||
+          placed.spanBars.some((bar) => bar.element.contains(node)),
+      );
     },
     placedItemWithId(id) {
       return placedItems.find((placed) => placed.item.id === id);

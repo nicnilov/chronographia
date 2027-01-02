@@ -2436,6 +2436,7 @@ describe("Stacking Items", () => {
 describe("Spans", () => {
   const milestoneKinds = ["first-flight", "service-entry", "retired"];
   const servicePeriod = { start: "service-entry", end: "retired" };
+  const development = { start: "first-flight", end: "service-entry" };
 
   /** In service from 1938-08-04 to 1947-01-01, 3137 and 6209 days after the default range starts. */
   const spitfireInService = item({
@@ -2475,7 +2476,7 @@ describe("Spans", () => {
     expect(leftPercent(bars[0])).toBeCloseTo((3137 / 7305) * 100, 6);
     // It ends 7305 - 6209 = 1096 days before the end of the range.
     expect(rightPercent(bars[0])).toBeCloseTo((1096 / 7305) * 100, 6);
-    // Alongside its Item's marker, which stays where its Placement Milestone puts it.
+    // Alongside its Item, which stays where its Placement Milestone puts it.
     expect(leftPercent(renderedItems()[0])).toBeCloseTo(spitfireLeft, 6);
   });
 
@@ -2523,7 +2524,6 @@ describe("Spans", () => {
   });
 
   it("draws a bar for each configured Span the Item has both Milestones of", async () => {
-    const development = { start: "first-flight", end: "service-entry" };
     await mountWithItems([spitfireInService], [development, servicePeriod]);
 
     const bars = renderedBars();
@@ -2628,14 +2628,13 @@ describe("Spans", () => {
     });
 
     it("stacks an Item's several bars one below another", async () => {
-      const development = { start: "first-flight", end: "service-entry" };
       await mountWithItems([spitfireInService], [development, servicePeriod]);
 
       expect(renderedBars().map((bar) => bar.style.top)).toEqual(["60px", "68px"]);
       expect(threadHeight()).toBe("76px");
     });
 
-    it("stacks an Item below another whose bar starts before that Item's marker", async () => {
+    it("stacks an Item below another whose bar starts before that Item's box", async () => {
       // The Gladiator's box covers 1247 to 2207 days in, clear of the Spitfire's box from 2255,
       // but the Spitfire's bar reaches back to its development start, 1096 days in.
       const spitfireInDevelopment = item({
@@ -2659,6 +2658,19 @@ describe("Spans", () => {
 
       expect(tops()).toEqual({ spitfire: "0px", gladiator: "68px" });
     });
+  });
+
+  it("opens the Item's Card when its bar is clicked", async () => {
+    await mountWithItems([spitfireInService]);
+    const [bar] = renderedBars();
+    if (!bar) throw new Error("No bar rendered");
+
+    bar.dispatchEvent(pointer("pointerdown", 100));
+    bar.dispatchEvent(pointer("pointerup", 100));
+    bar.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: 100 }));
+
+    const cards = [...container.querySelectorAll<HTMLElement>(".chronographia-card")];
+    expect(cards.map((card) => card.dataset.itemId)).toEqual(["spitfire"]);
   });
 
   it("leaves the bar's look to the host's CSS", async () => {
