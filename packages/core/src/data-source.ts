@@ -1,4 +1,5 @@
 import type { Item } from "./item.ts";
+import type { Relation } from "./relation.ts";
 
 /** A stretch of time on the Timeline, from `start` up to `end`. */
 export interface TimeRange {
@@ -40,6 +41,12 @@ export interface ThreadWindow<Kind extends string = string, Data = unknown> {
    * drawn once.
    */
   readonly items: readonly Item<Kind, Data>[];
+  /**
+   * The Relations that touch the window's Items: each has at least one end among `items`. The
+   * Timeline draws a Relation once both its ends are drawn, whichever windows they came in, and
+   * a Relation it already has, by `from`, `to` and `kind`, once.
+   */
+  readonly relations: readonly Relation[];
 }
 
 /**
@@ -52,7 +59,7 @@ export interface ThreadWindow<Kind extends string = string, Data = unknown> {
  */
 export interface DataSource<Kind extends string = string, Data = unknown> {
   /**
-   * Loads a Thread's Items within a time window. The Timeline stays interactive while a request
+   * Loads a Thread's Items within a time window, and the Relations that touch them. The Timeline stays interactive while a request
    * is pending, and may have several pending at once.
    */
   loadThread(request: ThreadRequest): Promise<ThreadWindow<Kind, Data>>;

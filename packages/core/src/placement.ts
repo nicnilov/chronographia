@@ -87,10 +87,19 @@ function placeItem<Kind extends string, Data>(
   return { item, element, placementMs };
 }
 
-/** A drawn Item's box as stacked: its Tier, the time it covers, and how tall it is. */
+/** A drawn Item's box as stacked: its Tier, the time it covers, and how wide and tall it is. */
 interface StackedBox {
   readonly tier: number;
   readonly extent: IntervalMs;
+  readonly widthPx: number;
+  readonly heightPx: number;
+}
+
+/** Where a drawn Item's box sits in its Thread's band, in pixels from the band's top left. */
+export interface ItemBox {
+  readonly leftPx: number;
+  readonly topPx: number;
+  readonly widthPx: number;
   readonly heightPx: number;
 }
 
@@ -109,23 +118,26 @@ function stackItems(
   const measured = placedItems.map((placed) => {
     const box = placed.element.getBoundingClientRect();
     const extent = { startMs: placed.placementMs, endMs: placed.placementMs + box.width * msPerPx };
-    return { placed, extent, heightPx: box.height };
+    return { placed, extent, widthPx: box.width, heightPx: box.height };
   });
   const tiers = stacking(
     measured.map(({ extent }) => extent),
     alreadyTiered,
   );
-  return measured.map(({ placed, extent, heightPx }, index) => [
+  return measured.map(({ placed, extent, widthPx, heightPx }, index) => [
     placed,
-    { tier: tiers[index] ?? 0, extent, heightPx },
+    { tier: tiers[index] ?? 0, extent, widthPx, heightPx },
   ]);
 }
 
 /**
  * Sets each stacked Item's top, with each Tier below the one above, as tall as its tallest box,
- * and makes `band` as tall as the Tiers together.
+ * and makes `band` as tall as the Tiers together. Returns how far down the band each Tier starts.
  */
-function placeTiers(band: HTMLElement, stackedBoxes: ReadonlyMap<PlacedItem, StackedBox>): void {
+function placeTiers(
+  band: HTMLElement,
+  stackedBoxes: ReadonlyMap<PlacedItem, StackedBox>,
+): number[] {
   const tierHeightsPx: number[] = [];
   for (const { tier, heightPx } of stackedBoxes.values())
     tierHeightsPx[tier] = Math.max(tierHeightsPx[tier] ?? 0, heightPx);
@@ -139,6 +151,7 @@ function placeTiers(band: HTMLElement, stackedBoxes: ReadonlyMap<PlacedItem, Sta
   for (const [placed, { tier }] of stackedBoxes)
     placed.element.style.top = `${tierTopsPx[tier] ?? 0}px`;
   band.style.height = `${topPx}px`;
+  return tierTopsPx;
 }
 
 /**
@@ -165,6 +178,11 @@ export interface ThreadBand<Kind extends string = string, Data = unknown> {
   placedItemAt(node: Node): PlacedItem<Kind, Data> | undefined;
   /** The drawn Item with this id, if any. */
   placedItemWithId(id: string): PlacedItem<Kind, Data> | undefined;
+  /**
+   * Where the box of the drawn Item with this id sits in the band, as the Items were last
+   * positioned, or undefined when no such Item has been drawn and stacked.
+   */
+  itemBox(id: string): ItemBox | undefined;
 }
 
 export function createThreadBand<Kind extends string, Data>(
@@ -181,6 +199,10 @@ export function createThreadBand<Kind extends string, Data>(
   let stackedBoxes = new Map<PlacedItem, StackedBox>();
   /** The scale the drawn Items were last stacked at, if they have been since being drawn. */
   let stackedAt: { readonly durationMs: number; readonly widthPx: number } | undefined;
+  /** How far down the band each Tier starts, as last stacked. */
+  let tierTopsPx: number[] = [];
+  /** The visible range and the band's width the Items were last positioned across. */
+  let positionedAt: { readonly range: VisibleRange; readonly widthPx: number } | undefined;
 
   /** The time one pixel covers at the visible range's duration, for a band `widthPx` wide. */
   function msPerPx(range: VisibleRange, widthPx: number): number {
@@ -203,11 +225,12 @@ export function createThreadBand<Kind extends string, Data>(
     const { widthPx, stackedAtScale } = measureScale(range);
     if (!stackedAtScale) {
       stackedBoxes = new Map(stackItems(placedItems, msPerPx(range, widthPx), stacking, []));
-      placeTiers(element, stackedBoxes);
+      tierTopsPx = placeTiers(element, stackedBoxes);
       stackedAt = { durationMs: range.durationMs, widthPx };
     }
     for (const placed of placedItems)
       placed.element.style.left = percentAt(range, placed.placementMs);
+    positionedAt = { range, widthPx };
     return !stackedAtScale;
   }
 
@@ -233,7 +256,7 @@ export function createThreadBand<Kind extends string, Data>(
           ...stackedBoxes.values(),
         ]);
         for (const [placed, box] of newlyStacked) stackedBoxes.set(placed, box);
-        placeTiers(element, stackedBoxes);
+        tierTopsPx = placeTiers(element, stackedBoxes);
       }
       position(range);
     },
@@ -243,6 +266,19 @@ export function createThreadBand<Kind extends string, Data>(
     },
     placedItemWithId(id) {
       return placedItems.find((placed) => placed.item.id === id);
+    },
+    itemBox(id) {
+      const placed = placedItems.find((each) => each.item.id === id);
+      const box = placed && stackedBoxes.get(placed);
+      if (!placed || !box || !positionedAt) return undefined;
+      const { range, widthPx } = positionedAt;
+      return {
+        // Where its `left` percentage puts it across the band.
+        leftPx: ((placed.placementMs - range.startMs) / range.durationMs) * widthPx,
+        topPx: tierTopsPx[box.tier] ?? 0,
+        widthPx: box.widthPx,
+        heightPx: box.heightPx,
+      };
     },
   };
 }

@@ -8,6 +8,7 @@ import {
   zoomByWheel,
 } from "./interaction.ts";
 import { createThreadBand } from "./placement.ts";
+import { createRelationLayer } from "./relation-layer.ts";
 import { calendarTimeModel, type TimeBoundsMs, type TimeModel } from "./time-model.ts";
 import { keepWithin, type VisibleRange, type ZoomBounds } from "./visible-range.ts";
 import { createWindowTracker } from "./windows.ts";
@@ -55,6 +56,11 @@ export interface TimelineOptions<Kind extends string = string, Data = unknown> {
    * around it. Without one, the Card shows the Item's image, title and short description.
    */
   readonly renderCard?: CardRenderer<NoInfer<Kind>, NoInfer<Data>>;
+  /**
+   * The radius of the rounded corners of the elbow connectors Relations are drawn as, in pixels.
+   * A corner between short segments is rounded less. Left out, or 0, the corners are square.
+   */
+  readonly relationCornerRadiusPx?: number;
 }
 
 export interface Timeline {
@@ -144,6 +150,18 @@ export function createTimeline<const Kind extends string, Data = unknown>(
   const thread = createThreadBand<Kind, Data>(milestoneKinds, timeModel);
   root.append(thread.element);
 
+  // Relations are drawn in one SVG layer over the Thread, above its Items.
+  const relationLayer = createRelationLayer({
+    cornerRadiusPx: options.relationCornerRadiusPx ?? 0,
+  });
+
+  /** Draws the Relations between the drawn Items where the Items now sit, above them all. */
+  function drawRelations(): void {
+    // Last in the band, so it paints over every Item, those drawn since it was added included.
+    thread.element.append(relationLayer.element);
+    relationLayer.draw(thread.itemBox);
+  }
+
   const card = createCardPopup<Kind, Data>(root, options.renderCard);
 
   /**
@@ -155,6 +173,7 @@ export function createTimeline<const Kind extends string, Data = unknown>(
     axis.render(range);
     if (thread.position(range)) card.reanchor(thread.placedItemWithId, range);
     else card.position(range);
+    drawRelations();
   }
 
   // Items are placed in percent, so they follow a resize across by themselves, but how many
@@ -234,6 +253,8 @@ export function createTimeline<const Kind extends string, Data = unknown>(
         (response) => {
           if (signal.aborted) return;
           thread.addItems(response.items, range);
+          relationLayer.addRelations(response.relations);
+          drawRelations();
           // An open Card follows its Item, in case the new Items stacked it anew.
           card.reanchor(thread.placedItemWithId, range);
         },
