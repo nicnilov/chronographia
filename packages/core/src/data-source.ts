@@ -59,8 +59,8 @@ export interface ThreadWindow<Kind extends string = string, Data = unknown> {
  */
 export interface DataSource<Kind extends string = string, Data = unknown> {
   /**
-   * Loads a Thread's Items within a time window, and the Relations that touch them. The Timeline stays interactive while a request
-   * is pending, and may have several pending at once.
+   * Loads a Thread's Items within a time window, and the Relations that touch them. The Timeline
+   * stays interactive while a request is pending, and may have several pending at once.
    */
   loadThread(request: ThreadRequest): Promise<ThreadWindow<Kind, Data>>;
 }

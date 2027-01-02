@@ -20,11 +20,11 @@ function elbowPoints(a: ItemBox, b: ItemBox): Point[] {
   const firstMiddlePx = first.topPx + first.heightPx / 2;
   const secondMiddlePx = second.topPx + second.heightPx / 2;
   const firstRightPx = first.leftPx + first.widthPx;
-  const turnPx =
-    firstRightPx <= second.leftPx
-      ? (firstRightPx + second.leftPx) / 2
-      : first.leftPx - overlappingTurnOffsetPx;
-  const startPx = firstRightPx <= second.leftPx ? firstRightPx : first.leftPx;
+  const apartAcross = firstRightPx <= second.leftPx;
+  const startPx = apartAcross ? firstRightPx : first.leftPx;
+  const turnPx = apartAcross
+    ? (firstRightPx + second.leftPx) / 2
+    : first.leftPx - overlappingTurnOffsetPx;
   return [
     [startPx, firstMiddlePx],
     [turnPx, firstMiddlePx],

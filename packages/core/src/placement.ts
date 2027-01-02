@@ -2,7 +2,7 @@ import type { Item } from "./item.ts";
 import type { IntervalMs } from "./interval.ts";
 import { firstFreeTier, type Stacking, type TieredExtent } from "./stacking.ts";
 import { calendarTimeModel, type TimeModel } from "./time-model.ts";
-import { percentAt, type VisibleRange } from "./visible-range.ts";
+import { fractionAt, percentAt, type VisibleRange } from "./visible-range.ts";
 
 /**
  * Where an Item sits on the time scale of `timeModel`: the time of its Placement Milestone, the
@@ -234,6 +234,10 @@ export function createThreadBand<Kind extends string, Data>(
     return !stackedAtScale;
   }
 
+  function placedItemWithId(id: string): PlacedItem<Kind, Data> | undefined {
+    return placedItems.find((placed) => placed.item.id === id);
+  }
+
   return {
     element,
     addItems(items, range) {
@@ -264,17 +268,15 @@ export function createThreadBand<Kind extends string, Data>(
     placedItemAt(node) {
       return placedItems.find((placed) => placed.element.contains(node));
     },
-    placedItemWithId(id) {
-      return placedItems.find((placed) => placed.item.id === id);
-    },
+    placedItemWithId,
     itemBox(id) {
-      const placed = placedItems.find((each) => each.item.id === id);
+      const placed = placedItemWithId(id);
       const box = placed && stackedBoxes.get(placed);
       if (!placed || !box || !positionedAt) return undefined;
       const { range, widthPx } = positionedAt;
       return {
         // Where its `left` percentage puts it across the band.
-        leftPx: ((placed.placementMs - range.startMs) / range.durationMs) * widthPx,
+        leftPx: fractionAt(range, placed.placementMs) * widthPx,
         topPx: tierTopsPx[box.tier] ?? 0,
         widthPx: box.widthPx,
         heightPx: box.heightPx,

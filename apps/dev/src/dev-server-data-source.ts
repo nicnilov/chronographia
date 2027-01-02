@@ -35,8 +35,8 @@ export async function getJson(url: string, init?: RequestInit): Promise<unknown>
 
 /**
  * A Data Source backed by the dev server over HTTP, serving the sample dataset's Items and the
- * Relations that touch them. It is also
- * the first example of how a host page connects its own backend to a Timeline.
+ * Relations that touch them. It is also the first example of how a host page connects its own
+ * backend to a Timeline.
  *
  * Each Item carries its slug under `data`. Its Items are not checked here: the dev server's
  * dataset is checked when it is written (ADR-0003).
