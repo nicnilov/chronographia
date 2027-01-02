@@ -24,6 +24,14 @@ export type Milestones<Kind extends string = string> = string extends Kind
     }[Kind];
 
 /**
+ * An Item's Tags: for each Tag key, such as "manufacturer", the values the Item has for it, such
+ * as `["Supermarine"]`. One key can have several values, as for an aircraft built jointly. What a
+ * key or value means is the data author's decision; the library only compares values for
+ * equality.
+ */
+export type Tags = Readonly<Record<string, readonly string[]>>;
+
+/**
  * One entry in the history being shown, such as an aircraft model. `Kind` is the union of the
  * Milestone kinds declared on the Timeline, and `Data` the type of the host's own keys, carried
  * under `data`.
@@ -49,6 +57,12 @@ export interface Item<Kind extends string = string, Data = unknown> {
    * keys (ADR-0004).
    */
   readonly root: boolean;
+  /**
+   * The Tags classifying the Item, such as manufacturer and role. Always written out, as `{}` on an
+   * Item with none (ADR-0004). A Timeline grouped by a Tag key draws the Item in the Section of
+   * its value for that key.
+   */
+  readonly tags: Tags;
   /**
    * The host's own keys, of the host's own type. The library carries them through unchanged, to
    * the Card renderer for one, and never reads them (ADR-0005).

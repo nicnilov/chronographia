@@ -43,13 +43,17 @@ export async function getJson(url: string, init?: RequestInit): Promise<unknown>
 export function createDevServerDataSource(
   options: DevServerDataSourceOptions,
 ): DataSource<SampleMilestoneKind, SampleItemData> {
-  /** The URL of the dev server's windowed query for the Thread's Items within `timeWindow`. */
-  function itemsUrl(timeWindow: TimeRange): string {
+  /**
+   * The URL of the dev server's windowed query for the Thread's Items within `timeWindow`, with
+   * its Section list for the Tag key `groupBy`, if any.
+   */
+  function itemsUrl(timeWindow: TimeRange, groupBy: string | undefined): string {
     const query = new URLSearchParams();
     // ISO 8601 in UTC, which the dev server reads exactly, whatever its own time zone.
     query.set("from", timeWindow.start.toISOString());
     query.set("to", timeWindow.end.toISOString());
     for (const kind of options.milestoneKinds) query.append("milestoneKind", kind);
+    if (groupBy !== undefined) query.set("groupBy", groupBy);
     if (options.latency !== undefined) query.set("latency", options.latency);
     if (options.lineage !== undefined) {
       query.set("lineage", options.lineage.rootId);
@@ -61,11 +65,13 @@ export function createDevServerDataSource(
   return {
     async loadThread({
       window: timeWindow,
+      groupBy,
       signal,
     }): Promise<ThreadWindow<SampleMilestoneKind, SampleItemData>> {
       // The dev server answers the Main View's Items, or the Lineage's, within the window (a
-      // Lineage's Root with every window). The /items body is exactly a ThreadWindow.
-      return (await getJson(itemsUrl(timeWindow), { signal })) as ThreadWindow<
+      // Lineage's Root with every window), with the Thread's Section list. The /items body is
+      // exactly a ThreadWindow.
+      return (await getJson(itemsUrl(timeWindow, groupBy), { signal })) as ThreadWindow<
         SampleMilestoneKind,
         SampleItemData
       >;

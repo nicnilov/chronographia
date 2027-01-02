@@ -1,6 +1,12 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
-import { type Item, placementTime, type ThreadWindow, type TimeRange } from "@chronographia/core";
+import {
+  type Item,
+  placementTime,
+  type Section,
+  type ThreadWindow,
+  type TimeRange,
+} from "@chronographia/core";
 // Relative imports use ".ts": Node runs these files directly via type stripping, with no compile step.
 import {
   type Dataset,
@@ -179,8 +185,27 @@ function lineageOf(
   return lineage;
 }
 
+/**
+ * The Thread's complete Section list for the Tag key `groupBy`: one Section per value the key has
+ * among all the Thread's Items, whatever the window, so it is the same in every response for the
+ * Thread. Sections are in alphabetical order, the dev server's choice. Without a key, there are no
+ * Sections.
+ */
+function sectionList(thread: readonly Item[], groupBy: string | null): Section[] {
+  if (groupBy === null) return [];
+  const values = new Set<string>();
+  for (const item of thread) {
+    // Stored data is assumed valid (ADR-0003), and `tags` is always written out (ADR-0004).
+    if (!Object.hasOwn(item.tags, groupBy)) continue;
+    for (const value of item.tags[groupBy] ?? []) values.add(value);
+  }
+  return [...values].sort((a, b) => a.localeCompare(b, "en")).map((value) => ({ value }));
+}
+
 /** What `/items` answers with: the Items served, or why the request failed. */
-type ItemsResult = { readonly items: readonly Item[] } | (InvalidQuery & { status: number });
+type ItemsResult =
+  | { readonly items: readonly Item[]; readonly sections: readonly Section[] }
+  | (InvalidQuery & { status: number });
 
 /**
  * The Items of a Thread: a whole Lineage, or without one the Main View, which is every Lineage
@@ -210,10 +235,15 @@ function threadItems(dataset: Dataset, searchParams: URLSearchParams): ItemsResu
     thread = dataset.items.filter((item) => ids.has(item.id));
   }
 
+  // Every response carries the whole Thread's Section list, for the `groupBy` key if given.
+  const sections = sectionList(thread, searchParams.get("groupBy"));
   // Without a window, the whole Thread is served.
-  if (windowQuery === undefined) return { items: thread };
+  if (windowQuery === undefined) return { items: thread, sections };
   const itemsInWindow = new Set(itemsWithin(thread, windowQuery));
-  return { items: thread.filter((item) => itemsInWindow.has(item) || item === rootItem) };
+  return {
+    items: thread.filter((item) => itemsInWindow.has(item) || item === rootItem),
+    sections,
+  };
 }
 
 function route(
@@ -252,7 +282,7 @@ function route(
       return;
     }
     // The body is exactly the ThreadWindow a Data Source answers with.
-    const body: ThreadWindow = { items: result.items };
+    const body: ThreadWindow = { items: result.items, sections: result.sections };
     sendJson(response, 200, body);
     return;
   }

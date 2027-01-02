@@ -4,6 +4,7 @@ import {
   type DataSource,
   type Item,
   type Milestones,
+  type Tags,
   type ThreadRequest,
   type ThreadWindow,
   type Timeline,
@@ -12,19 +13,29 @@ import {
 } from "@chronographia/core";
 
 /**
+ * What a test scripts a window response as: its Items, and any other part of the ThreadWindow it
+ * cares about. A part left out is empty, as for a Thread with no Sections.
+ */
+type ScriptedWindow = Pick<ThreadWindow, "items"> & Partial<ThreadWindow>;
+
+/**
  * A scripted fake Data Source: it records each request and leaves it pending until the
  * test answers it. It has no querying logic of its own.
  */
 function scriptedDataSource() {
   const requests: {
     readonly request: ThreadRequest;
-    respond(window: ThreadWindow): void;
+    respond(window: ScriptedWindow): void;
     fail(error: unknown): void;
   }[] = [];
   const dataSource: DataSource = {
     loadThread(request) {
       return new Promise<ThreadWindow>((resolve, reject) => {
-        requests.push({ request, respond: resolve, fail: reject });
+        requests.push({
+          request,
+          respond: (window) => resolve({ sections: [], ...window }),
+          fail: reject,
+        });
       });
     },
   };
@@ -46,18 +57,20 @@ function settle(): Promise<void> {
 
 /**
  * An Item with the given id and Milestones; its other fields are derived from the id. It is a
- * Lineage Root unless `root` says otherwise.
+ * Lineage Root unless `root` says otherwise, and has no Tags unless `tags` gives some.
  */
 function item(fields: {
   readonly id: string;
   readonly milestones: Milestones;
   readonly root?: boolean;
+  readonly tags?: Tags;
 }): Item {
   return {
     title: `Title of ${fields.id}`,
     imageUrl: `https://example.test/${fields.id}.png`,
     description: `Description of ${fields.id}`,
     root: true,
+    tags: {},
     ...fields,
   };
 }
@@ -86,6 +99,7 @@ function mount(
     zoomBounds?: TimelineOptions["zoomBounds"];
     timeBounds?: TimeRange;
     renderCard?: TimelineOptions["renderCard"];
+    groupBy?: string;
   } = {},
 ) {
   container = document.createElement("div");
@@ -101,6 +115,7 @@ function mount(
     zoomBounds: options.zoomBounds ?? { minDurationMs: day, maxDurationMs: 365_250 * day },
     ...(options.timeBounds && { timeBounds: options.timeBounds }),
     ...(options.renderCard && { renderCard: options.renderCard }),
+    ...(options.groupBy !== undefined && { groupBy: options.groupBy }),
   });
   return timeline;
 }
@@ -2634,5 +2649,231 @@ describe("Time bounds", () => {
 
     wheel(100, 100);
     expect(leftPercent(renderedItems()[0])).toBeCloseTo(filled, 6);
+  });
+});
+
+describe("Sections", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const bf109 = item({
+    id: "bf-109",
+    milestones: { "first-flight": { date: "1935-05-29" } },
+    tags: { manufacturer: ["Messerschmitt"], role: ["military"] },
+  });
+  const spitfire = item({
+    id: "spitfire",
+    milestones: { "first-flight": { date: "1936-03-05" } },
+    tags: { manufacturer: ["Supermarine"], role: ["military"] },
+  });
+  const hurricane = item({
+    id: "hurricane",
+    milestones: { "first-flight": { date: "1935-11-06" } },
+    tags: { manufacturer: ["Hawker"], role: ["military"] },
+  });
+
+  function sections(): HTMLElement[] {
+    return [...container.querySelectorAll<HTMLElement>(".chronographia-section")];
+  }
+
+  /** Each rendered Section's label, with the ids of the Items drawn inside it. */
+  function sectionContents(): { label: string | null | undefined; itemIds: string[] }[] {
+    return sections().map((section) => ({
+      label: section.querySelector(".chronographia-section-label")?.textContent,
+      itemIds: [...section.querySelectorAll<HTMLElement>(".chronographia-item")].map(
+        (element) => element.dataset.itemId ?? "",
+      ),
+    }));
+  }
+
+  it("asks the Data Source for the Thread grouped by the configured Tag key", () => {
+    const fake = scriptedDataSource();
+    mount(fake.dataSource, { groupBy: "manufacturer" });
+
+    expect(fake.lastRequest().request.groupBy).toBe("manufacturer");
+  });
+
+  it("renders each Item inside the Section matching its value, in the Section list's order", async () => {
+    const fake = scriptedDataSource();
+    mount(fake.dataSource, { groupBy: "manufacturer" });
+
+    fake.lastRequest().respond({
+      items: [spitfire, bf109, hurricane],
+      sections: [{ value: "Supermarine" }, { value: "Hawker" }, { value: "Messerschmitt" }],
+    });
+    await settle();
+
+    expect(sectionContents()).toEqual([
+      { label: "Supermarine", itemIds: ["spitfire"] },
+      { label: "Hawker", itemIds: ["hurricane"] },
+      { label: "Messerschmitt", itemIds: ["bf-109"] },
+    ]);
+  });
+
+  it("renders a Section that has no Items in the current window", async () => {
+    const fake = scriptedDataSource();
+    mount(fake.dataSource, { groupBy: "manufacturer" });
+
+    fake.lastRequest().respond({
+      items: [spitfire],
+      sections: [{ value: "Mikoyan-Gurevich" }, { value: "Supermarine" }],
+    });
+    await settle();
+
+    expect(sectionContents()).toEqual([
+      { label: "Mikoyan-Gurevich", itemIds: [] },
+      { label: "Supermarine", itemIds: ["spitfire"] },
+    ]);
+  });
+
+  it("never adds or removes Sections while the viewer pans", async () => {
+    // Laid out at 730.5 px, so dragging across the whole width pans by the whole range.
+    const widthPx = 730.5;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, widthPx, 400),
+    );
+    const mig21 = item({
+      id: "mig-21",
+      milestones: { "first-flight": { date: "1955-02-14" } },
+      tags: { manufacturer: ["Mikoyan-Gurevich"] },
+    });
+    const fake = scriptedDataSource();
+    mount(fake.dataSource, { groupBy: "manufacturer" });
+    fake.lastRequest().respond({
+      items: [spitfire],
+      sections: [{ value: "Supermarine" }, { value: "Mikoyan-Gurevich" }],
+    });
+    await settle();
+    const drawnSections = sections();
+
+    /** Drags left across the whole width, panning 20 years later, and answers every request. */
+    async function panLaterAnswering(sectionList: readonly { value: string }[]) {
+      const answered = fake.requests.length;
+      const thread = container.querySelector(".chronographia-thread");
+      thread?.dispatchEvent(pointer("pointerdown", widthPx));
+      thread?.dispatchEvent(pointer("pointermove", 0));
+      thread?.dispatchEvent(pointer("pointerup", 0));
+      const pending = fake.requests.slice(answered);
+      expect(pending).not.toEqual([]);
+      for (const each of pending) {
+        const { start, end } = each.request.window;
+        const inWindow = start <= new Date("1955-02-14") && new Date("1955-02-14") < end;
+        each.respond({ items: inWindow ? [mig21] : [], sections: sectionList });
+      }
+      await settle();
+    }
+
+    /** Asserts the very same Section elements are drawn as before panning. */
+    function expectSectionsUnchanged() {
+      const drawnNow = sections();
+      expect(drawnNow).toHaveLength(drawnSections.length);
+      drawnNow.forEach((section, index) => {
+        expect(section).toBe(drawnSections[index]);
+      });
+    }
+
+    // To 1950-1970, answered with a longer list than the first.
+    await panLaterAnswering([
+      { value: "Supermarine" },
+      { value: "Mikoyan-Gurevich" },
+      { value: "Tupolev" },
+    ]);
+    expectSectionsUnchanged();
+    expect(sectionContents()).toEqual([
+      { label: "Supermarine", itemIds: ["spitfire"] },
+      { label: "Mikoyan-Gurevich", itemIds: ["mig-21"] },
+    ]);
+
+    // To 1970-1990, answered with a shorter list than the first.
+    await panLaterAnswering([{ value: "Mikoyan-Gurevich" }]);
+    expectSectionsUnchanged();
+  });
+
+  it("shows the Sections of the first non-empty Section list, after an empty one", async () => {
+    // Laid out at 730.5 px, so dragging across the whole width pans by the whole range.
+    const widthPx = 730.5;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, widthPx, 400),
+    );
+    const fake = scriptedDataSource();
+    mount(fake.dataSource, { groupBy: "manufacturer" });
+    fake.lastRequest().respond({ items: [], sections: [] });
+    await settle();
+    expect(sections()).toEqual([]);
+
+    const thread = container.querySelector(".chronographia-thread");
+    thread?.dispatchEvent(pointer("pointerdown", widthPx));
+    thread?.dispatchEvent(pointer("pointermove", 0));
+    thread?.dispatchEvent(pointer("pointerup", 0));
+    for (const pending of fake.requests.slice(1)) {
+      pending.respond({
+        items: [spitfire],
+        sections: [{ value: "Supermarine" }, { value: "Hawker" }],
+      });
+    }
+    await settle();
+
+    expect(sectionContents()).toEqual([
+      { label: "Supermarine", itemIds: ["spitfire"] },
+      { label: "Hawker", itemIds: [] },
+    ]);
+  });
+
+  it("renders no Sections without a grouping key, and does not ask for any", async () => {
+    const fake = scriptedDataSource();
+    mount(fake.dataSource);
+
+    expect(fake.lastRequest().request.groupBy).toBeUndefined();
+    fake.lastRequest().respond({ items: [spitfire, bf109] });
+    await settle();
+
+    expect(sections()).toEqual([]);
+    expect(renderedItems().map((element) => element.dataset.itemId)).toEqual([
+      "spitfire",
+      "bf-109",
+    ]);
+  });
+
+  it("stacks each Section's Items on their own, so Items close in time in different Sections share a Tier", async () => {
+    // Each Item's box is 96 px wide at one pixel to 10 days, so it covers 960 days: the
+    // Hurricane and the Spitfire, 120 days apart, would overlap in one Section.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.classList.contains("chronographia-item")) return new DOMRect(0, 0, 96, 60);
+      return new DOMRect(0, 0, 730.5, 400);
+    });
+    const fake = scriptedDataSource();
+    mount(fake.dataSource, { groupBy: "manufacturer" });
+
+    fake.lastRequest().respond({
+      items: [spitfire, hurricane],
+      sections: [{ value: "Supermarine" }, { value: "Hawker" }],
+    });
+    await settle();
+
+    expect(renderedItems().map((element) => element.style.top)).toEqual(["0px", "0px"]);
+  });
+
+  it("opens the Card of an Item clicked inside a Section", async () => {
+    const fake = scriptedDataSource();
+    mount(fake.dataSource, { groupBy: "manufacturer" });
+    fake.lastRequest().respond({
+      items: [spitfire, hurricane],
+      sections: [{ value: "Supermarine" }, { value: "Hawker" }],
+    });
+    await settle();
+
+    const hurricaneElement = renderedItems().find(
+      (element) => element.dataset.itemId === "hurricane",
+    );
+    hurricaneElement?.dispatchEvent(pointer("pointerdown", 0));
+    hurricaneElement?.dispatchEvent(pointer("pointerup", 0));
+    hurricaneElement?.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 0 }));
+
+    expect(container.querySelector(".chronographia-card")?.getAttribute("aria-label")).toBe(
+      "Title of hurricane",
+    );
   });
 });

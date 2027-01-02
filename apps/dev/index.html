@@ -80,6 +80,19 @@
       .chronographia-item-title {
         display: block;
       }
+      /* Each Section is a labelled division of the Thread, drawn even while it is empty. */
+      .chronographia-section {
+        border-top: 1px solid #ddd;
+      }
+      .chronographia-section-label {
+        padding: 0.15rem 0.3rem;
+        font-size: 0.7rem;
+        font-weight: 600;
+        color: #555;
+      }
+      .chronographia-section-items {
+        min-height: 0.5rem;
+      }
       .chronographia-card {
         z-index: 1;
         box-sizing: border-box;
@@ -179,6 +192,12 @@
       clicking outside it. The Card's content is drawn by this page's own Card renderer, which
       adds the Item's Milestones; add <code>?card=default</code> to see the library's default
       Card instead.
+    </p>
+    <p>
+      The Main View is divided into Sections by manufacturer, one per manufacturer the dev server
+      lists, in its order. Every Section stays, even while none of its Items are in view. Add
+      <code>?groupBy=role</code> to divide it by role instead, or <code>?groupBy=</code> to leave
+      it undivided.
     </p>
     <p id="items-status">Loading Items...</p>
     <div id="timeline"></div>

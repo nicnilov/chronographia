@@ -7,7 +7,8 @@ import {
   scrollByDragging,
   zoomByWheel,
 } from "./interaction.ts";
-import { createThreadBand } from "./placement.ts";
+import { createThreadBand, type ThreadBand } from "./placement.ts";
+import { createSectionedThread } from "./sections.ts";
 import { calendarTimeModel, type TimeBoundsMs, type TimeModel } from "./time-model.ts";
 import { keepWithin, type VisibleRange, type ZoomBounds } from "./visible-range.ts";
 import { createWindowTracker } from "./windows.ts";
@@ -55,6 +56,12 @@ export interface TimelineOptions<Kind extends string = string, Data = unknown> {
    * around it. Without one, the Card shows the Item's image, title and short description.
    */
   readonly renderCard?: CardRenderer<NoInfer<Kind>, NoInfer<Data>>;
+  /**
+   * The Tag key to group by, such as "manufacturer". Given one, every Thread is divided into
+   * Sections, one per value of that key in the Section list the Data Source answers with, and
+   * each Item is drawn in the Section of its value. Left out, Threads are undivided.
+   */
+  readonly groupBy?: string;
 }
 
 export interface Timeline {
@@ -141,7 +148,13 @@ export function createTimeline<const Kind extends string, Data = unknown>(
   root.append(axis.element);
   axis.render(range);
 
-  const thread = createThreadBand<Kind, Data>(milestoneKinds, timeModel);
+  const { groupBy } = options;
+  const sectionedThread =
+    groupBy === undefined
+      ? undefined
+      : createSectionedThread<Kind, Data>(groupBy, milestoneKinds, timeModel);
+  const thread: ThreadBand<Kind, Data> =
+    sectionedThread ?? createThreadBand<Kind, Data>(milestoneKinds, timeModel);
   root.append(thread.element);
 
   const card = createCardPopup<Kind, Data>(root, options.renderCard);
@@ -227,12 +240,14 @@ export function createTimeline<const Kind extends string, Data = unknown>(
     for (const { startMs, endMs } of windowTracker.windowsToLoad(range)) {
       const request: ThreadRequest = {
         thread: { kind: "main-view" },
+        groupBy,
         window: { start: new Date(startMs), end: new Date(endMs) },
         signal,
       };
       void dataSource.loadThread(request).then(
         (response) => {
           if (signal.aborted) return;
+          sectionedThread?.showSections(response.sections);
           thread.addItems(response.items, range);
           // An open Card follows its Item, in case the new Items stacked it anew.
           card.reanchor(thread.placedItemWithId, range);

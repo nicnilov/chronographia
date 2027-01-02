@@ -20,6 +20,10 @@ const latency = pageParams.get("latency") ?? undefined;
 const lineageRootSlug = pageParams.get("lineage") ?? undefined;
 // The page's own ?card=default shows the library's default Card instead of the page's own.
 const useDefaultCard = pageParams.get("card") === "default";
+// The Tag key the Timeline groups its Threads by: manufacturer unless the page's own ?groupBy=
+// names another, such as "role", or is empty, which leaves the Threads undivided.
+const groupByParam = pageParams.get("groupBy") ?? "manufacturer";
+const groupBy = groupByParam === "" ? undefined : groupByParam;
 const baseUrl = "/api";
 const relationKinds = ["variant-of"];
 // Every Milestone kind the sample dataset uses, in placement priority order. The typecheck keeps
@@ -104,6 +108,7 @@ function showTimeline(lineageRootId: string | undefined): void {
     // 640 px.
     zoomBounds: { minDurationMs: 10, maxDurationMs: 2 * 8.64e15 },
     ...(!useDefaultCard && { renderCard: hostCardRenderer(milestoneKinds) }),
+    ...(groupBy !== undefined && { groupBy }),
   });
 }
 

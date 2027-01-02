@@ -25,8 +25,23 @@ export interface ThreadRequest {
    * bounds.
    */
   readonly window: TimeRange;
+  /**
+   * The Tag key the Timeline groups its Threads by, such as "manufacturer", or undefined when
+   * its Threads are undivided. The response's Section list gives that key's values.
+   */
+  readonly groupBy: string | undefined;
   /** Aborted when the Timeline no longer needs the response, such as when it is destroyed. */
   readonly signal: AbortSignal;
+}
+
+/**
+ * A division of a Thread grouped by a Tag key, holding the Items that have one value for that
+ * key. It is an object so that later additions reach existing Data Sources without reshaping
+ * the Section list.
+ */
+export interface Section {
+  /** The Tag value the Section holds the Items of, such as "Supermarine". It is also its label. */
+  readonly value: string;
 }
 
 /**
@@ -40,6 +55,14 @@ export interface ThreadWindow<Kind extends string = string, Data = unknown> {
    * drawn once.
    */
   readonly items: readonly Item<Kind, Data>[];
+  /**
+   * The Thread's complete Section list, for the request's `groupBy` key: one Section per value
+   * that key has among all the Thread's Items, not only those in the window, in the order they
+   * are shown. It is the same in every response for the Thread, so Sections never appear or
+   * disappear as the viewer pans, and every one is shown, even where it has no Items in view.
+   * Empty when the request has no `groupBy`.
+   */
+  readonly sections: readonly Section[];
 }
 
 /**
