@@ -144,7 +144,11 @@ export function createTimeline<const Kind extends string, Data = unknown>(
   const thread = createThreadBand<Kind, Data>(milestoneKinds, timeModel);
   root.append(thread.element);
 
-  const card = createCardPopup<Kind, Data>(root, options.renderCard);
+  const card = createCardPopup<Kind, Data>(
+    root,
+    (itemId, signal) => dataSource.loadItemDetails({ itemId, signal }),
+    options.renderCard,
+  );
 
   /**
    * Draws the axis, the Items and an open Card across the visible range. A zoom or a resize

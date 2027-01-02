@@ -2,10 +2,13 @@
 // the dev server does). tsc rewrites them to ".js" when it builds dist.
 export { createTimeline } from "./timeline.ts";
 export type { Timeline, TimelineOptions } from "./timeline.ts";
-export type { CardRenderer, CardRenderInput } from "./card.ts";
+export type { CardItemDetails, CardRenderer, CardRenderInput } from "./card.ts";
 export type { ZoomBounds } from "./visible-range.ts";
 export type {
   DataSource,
+  ItemDetails,
+  ItemDetailsImage,
+  ItemDetailsRequest,
   ThreadRequest,
   ThreadSelection,
   ThreadWindow,

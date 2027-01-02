@@ -1,4 +1,4 @@
-import type { DataSource, ThreadWindow, TimeRange } from "@chronographia/core";
+import type { DataSource, ItemDetails, ThreadWindow, TimeRange } from "@chronographia/core";
 // Type-only, so nothing from the dev server reaches the browser bundle.
 import type { SampleItemData, SampleMilestoneKind } from "@chronographia/dev-server";
 
@@ -43,6 +43,11 @@ export async function getJson(url: string, init?: RequestInit): Promise<unknown>
 export function createDevServerDataSource(
   options: DevServerDataSourceOptions,
 ): DataSource<SampleMilestoneKind, SampleItemData> {
+  /** Asks the dev server, through `query`, for the artificial latency chosen, if any. */
+  function setLatency(query: URLSearchParams): void {
+    if (options.latency !== undefined) query.set("latency", options.latency);
+  }
+
   /** The URL of the dev server's windowed query for the Thread's Items within `timeWindow`. */
   function itemsUrl(timeWindow: TimeRange): string {
     const query = new URLSearchParams();
@@ -50,12 +55,20 @@ export function createDevServerDataSource(
     query.set("from", timeWindow.start.toISOString());
     query.set("to", timeWindow.end.toISOString());
     for (const kind of options.milestoneKinds) query.append("milestoneKind", kind);
-    if (options.latency !== undefined) query.set("latency", options.latency);
+    setLatency(query);
     if (options.lineage !== undefined) {
       query.set("lineage", options.lineage.rootId);
       for (const kind of options.lineage.relationKinds) query.append("lineageRelation", kind);
     }
     return `${options.baseUrl}/items?${query}`;
+  }
+
+  /** The URL of the dev server's Item Details for the Item with id `itemId`. */
+  function itemDetailsUrl(itemId: string): string {
+    const query = new URLSearchParams();
+    setLatency(query);
+    const search = query.size === 0 ? "" : `?${query}`;
+    return `${options.baseUrl}/item-details/${encodeURIComponent(itemId)}${search}`;
   }
 
   return {
@@ -69,6 +82,10 @@ export function createDevServerDataSource(
         SampleMilestoneKind,
         SampleItemData
       >;
+    },
+    async loadItemDetails({ itemId, signal }): Promise<ItemDetails> {
+      // The /item-details body is exactly an ItemDetails.
+      return (await getJson(itemDetailsUrl(itemId), { signal })) as ItemDetails;
     },
   };
 }

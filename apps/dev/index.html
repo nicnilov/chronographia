@@ -148,6 +148,45 @@
         margin: 0.4rem 0 0;
         font-size: 0.8rem;
       }
+      /* The Item Details, filled in once the dev server answers (slowly with ?latency=). */
+      .dev-card-details {
+        margin-top: 0.5rem;
+        padding-top: 0.4rem;
+        border-top: 1px solid #ddd;
+        font-size: 0.8rem;
+      }
+      .dev-card-details p {
+        margin: 0;
+      }
+      .dev-card-details-loading,
+      .dev-card-details-failed {
+        color: #777;
+        font-style: italic;
+      }
+      .dev-card-details figure {
+        margin: 0.4rem 0 0;
+      }
+      .dev-card-details img {
+        display: block;
+        width: 100%;
+        border-radius: 2px;
+      }
+      .dev-card-details figcaption {
+        font-size: 0.7rem;
+        color: #555;
+      }
+      .chronographia-card-details {
+        margin-top: 0.4rem;
+        font-size: 0.8rem;
+      }
+      .chronographia-card-long-description {
+        margin: 0;
+      }
+      .chronographia-card-details-image {
+        display: block;
+        width: 100%;
+        margin-top: 0.25rem;
+      }
     </style>
   </head>
   <body>
@@ -178,7 +217,9 @@
       Click an Item to open its Card. Close it with its &times; button, with Escape, or by
       clicking outside it. The Card's content is drawn by this page's own Card renderer, which
       adds the Item's Milestones; add <code>?card=default</code> to see the library's default
-      Card instead.
+      Card instead. The Card opens at once with what the Timeline has loaded, and fills in the
+      Item's Item Details (a long description and extra images) once the dev server answers:
+      with <code>?latency=1500</code> it says "Loading details" for a moment first.
     </p>
     <p id="items-status">Loading Items...</p>
     <div id="timeline"></div>

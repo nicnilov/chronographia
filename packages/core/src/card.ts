@@ -1,16 +1,30 @@
+import type { ItemDetails } from "./data-source.ts";
 import type { Item } from "./item.ts";
 import type { PlacedItem } from "./placement.ts";
 import { percentAt, percentBeforeEnd, type VisibleRange } from "./visible-range.ts";
 
 /**
+ * Where an open Card's Item Details are: still `loading` from the Data Source, `loaded`, or
+ * `failed`, with the Data Source's rejection reason.
+ */
+export type CardItemDetails =
+  | { readonly status: "loading" }
+  | { readonly status: "loaded"; readonly details: ItemDetails }
+  | { readonly status: "failed"; readonly error: unknown };
+
+/**
  * What a Card renderer is given to draw a Card's content. It is an object so that later
- * additions, such as the Item's Item Details (#17), reach existing renderers without breaking
- * them. `Kind` is the union of the Milestone kinds declared on the Timeline, and `Data` the type of
- * the host's own keys on an Item.
+ * additions reach existing renderers without breaking them. `Kind` is the union of the Milestone
+ * kinds declared on the Timeline, and `Data` the type of the host's own keys on an Item.
  */
 export interface CardRenderInput<Kind extends string = string, Data = unknown> {
   /** The Item the Card shows, with the host's own keys under `data` as the Data Source gave them. */
   readonly item: Item<Kind, Data>;
+  /**
+   * The Item's Item Details. A Card opens with them `loading`, and is rendered again once they
+   * are `loaded` or have `failed`.
+   */
+  readonly itemDetails: CardItemDetails;
 }
 
 /**
@@ -23,8 +37,12 @@ export type CardRenderer<Kind extends string = string, Data = unknown> = (
   card: CardRenderInput<Kind, Data>,
 ) => Node;
 
-/** The default Card renderer: the Item's image, title and short description. */
-function defaultCardContent({ item }: CardRenderInput, ownerDocument: Document): Node {
+/**
+ * The default Card renderer: the Item's image, title and short description, then its Item
+ * Details: a loading note until they arrive, then its long description and extra images, or a
+ * note that they could not be loaded.
+ */
+function defaultCardContent({ item, itemDetails }: CardRenderInput, ownerDocument: Document): Node {
   const image = ownerDocument.createElement("img");
   image.className = "chronographia-card-image";
   image.src = item.imageUrl;
@@ -40,8 +58,35 @@ function defaultCardContent({ item }: CardRenderInput, ownerDocument: Document):
   description.textContent = item.description;
 
   const content = ownerDocument.createDocumentFragment();
-  content.append(image, title, description);
+  content.append(image, title, description, defaultItemDetails(itemDetails, ownerDocument));
   return content;
+}
+
+/** The default Card renderer's Item Details, in whichever state they are. */
+function defaultItemDetails(itemDetails: CardItemDetails, ownerDocument: Document): Node {
+  const element = ownerDocument.createElement("div");
+  element.className = "chronographia-card-details";
+  if (itemDetails.status === "loading") {
+    element.setAttribute("aria-busy", "true");
+    element.classList.add("chronographia-card-details-loading");
+    element.textContent = "Loading details\u2026";
+  } else if (itemDetails.status === "failed") {
+    element.classList.add("chronographia-card-details-failed");
+    element.textContent = "The details could not be loaded.";
+  } else {
+    const longDescription = ownerDocument.createElement("p");
+    longDescription.className = "chronographia-card-long-description";
+    longDescription.textContent = itemDetails.details.longDescription;
+    element.append(longDescription);
+    for (const { url, caption } of itemDetails.details.images) {
+      const image = ownerDocument.createElement("img");
+      image.className = "chronographia-card-details-image";
+      image.src = url;
+      image.alt = caption;
+      element.append(image);
+    }
+  }
+  return element;
 }
 
 /**
@@ -128,10 +173,13 @@ export interface CardPopup<Kind extends string = string, Data = unknown> {
 
 /**
  * Creates the Timeline's Card within `root`. Its content is drawn by `renderCard`, or by the
- * default Card renderer when there is none.
+ * default Card renderer when there is none. Each time it opens, it asks `loadItemDetails` for its
+ * Item's Item Details, and draws its content again when they arrive, unless it has closed or
+ * switched to another Item by then; `signal` is aborted once the response is no longer wanted.
  */
 export function createCardPopup<Kind extends string, Data>(
   root: HTMLElement,
+  loadItemDetails: (itemId: string, signal: AbortSignal) => Promise<ItemDetails>,
   renderCard?: CardRenderer<Kind, Data>,
 ): CardPopup<Kind, Data> {
   const ownerDocument = root.ownerDocument;
@@ -145,21 +193,22 @@ export function createCardPopup<Kind extends string, Data>(
         placementMs: number;
         /** Whether the Card extends left from its Item, ending at its place in time. */
         readonly extendsLeft: boolean;
-        /** Removes the listeners the open Card added to the document. */
-        readonly listeners: AbortController;
+        /**
+         * Aborted when the Card closes or switches to another Item: it removes the listeners the
+         * open Card added to the document, and aborts its request for Item Details, if pending.
+         */
+        readonly openLifetime: AbortController;
       }
     | undefined;
 
   function close(): void {
-    shown?.listeners.abort();
+    shown?.openLifetime.abort();
     shown?.element.remove();
     shown = undefined;
   }
 
-  /** Closes the Card on Escape and on a click outside `root`, until it closes. */
-  function listenForClosing(): AbortController {
-    const listeners = new AbortController();
-    const { signal } = listeners;
+  /** Closes the Card on Escape and on a click outside `root`, until `signal` is aborted. */
+  function listenForClosing(signal: AbortSignal): void {
     ownerDocument.addEventListener(
       "keydown",
       (event) => {
@@ -174,7 +223,6 @@ export function createCardPopup<Kind extends string, Data>(
       },
       { signal },
     );
-    return listeners;
   }
 
   /**
@@ -233,9 +281,10 @@ export function createCardPopup<Kind extends string, Data>(
       element.dataset.itemId = placed.item.id;
       element.style.position = "absolute";
 
+      const { item } = placed;
       const content = ownerDocument.createElement("div");
       content.className = "chronographia-card-content";
-      content.append(render({ item: placed.item }));
+      content.append(render({ item, itemDetails: { status: "loading" } }));
       element.append(closeControl(), content);
       // Pressing inside the Card, to select its text, does not start a pan of the Timeline.
       element.addEventListener("pointerdown", (event) => event.stopPropagation());
@@ -243,16 +292,34 @@ export function createCardPopup<Kind extends string, Data>(
 
       root.append(element);
       placeVertically(element, placed.element);
+      const openLifetime = new AbortController();
+      const { signal } = openLifetime;
+      listenForClosing(signal);
       // The horizontal side is chosen once, as the Card opens, so it does not jump while the
       // Timeline pans: right from an Item in the left half, left from one in the right half.
       shown = {
         element,
-        itemId: placed.item.id,
+        itemId: item.id,
         placementMs: placed.placementMs,
         extendsLeft: placed.placementMs - range.startMs > range.durationMs / 2,
-        listeners: listenForClosing(),
+        openLifetime,
       };
       position(range);
+
+      // Closing the Card, or opening it for another Item, aborts `openLifetime`, so a late
+      // answer is dropped rather than drawn into a Card it no longer belongs to.
+      function renderDetails(itemDetails: CardItemDetails): void {
+        if (signal.aborted) return;
+        content.replaceChildren(render({ item, itemDetails }));
+      }
+      // A `loadItemDetails` that throws rather than rejecting shows as a failed load, and so
+      // does a renderer that throws while drawing the loaded Item Details. Should it throw
+      // while drawing the failed state too, the Card is left without content rather than
+      // showing the loading note for good.
+      new Promise<ItemDetails>((resolve) => resolve(loadItemDetails(item.id, signal)))
+        .then((details) => renderDetails({ status: "loaded", details }))
+        .catch((error: unknown) => renderDetails({ status: "failed", error }))
+        .catch(() => content.replaceChildren());
     },
     close,
     position,

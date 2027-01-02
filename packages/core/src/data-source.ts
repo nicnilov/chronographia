@@ -42,6 +42,35 @@ export interface ThreadWindow<Kind extends string = string, Data = unknown> {
   readonly items: readonly Item<Kind, Data>[];
 }
 
+/** What the Timeline asks a Data Source for when a Card opens. */
+export interface ItemDetailsRequest {
+  /** The id of the Item whose Card opened, as the Data Source gave it. */
+  readonly itemId: string;
+  /**
+   * Aborted when the Timeline no longer needs the response: when the Card closes, switches to
+   * another Item, or the Timeline is destroyed. A response that arrives afterwards is ignored.
+   */
+  readonly signal: AbortSignal;
+}
+
+/** One of the extra images in an Item's Item Details. */
+export interface ItemDetailsImage {
+  readonly url: string;
+  /** What the image shows, also given as its text alternative. */
+  readonly caption: string;
+}
+
+/**
+ * The extended content of an Item, which is not part of the loaded Item: the Timeline asks for it
+ * only when the Item's Card opens.
+ */
+export interface ItemDetails {
+  /** The Item's long description, as plain text. */
+  readonly longDescription: string;
+  /** Extra images of the Item, beyond its `imageUrl`, in the order to show them. */
+  readonly images: readonly ItemDetailsImage[];
+}
+
 /**
  * What the host page provides to answer the Timeline's requests for data. The Timeline calls
  * it; the host decides how to fetch (HTTP, static files, in-memory data, ...).
@@ -56,4 +85,10 @@ export interface DataSource<Kind extends string = string, Data = unknown> {
    * is pending, and may have several pending at once.
    */
   loadThread(request: ThreadRequest): Promise<ThreadWindow<Kind, Data>>;
+  /**
+   * Loads one Item's Item Details, once each time its Card opens. The Card shows the Item's
+   * loaded data meanwhile, and fills the Item Details in when they arrive. A rejection is shown
+   * in the Card as a failed load.
+   */
+  loadItemDetails(request: ItemDetailsRequest): Promise<ItemDetails>;
 }
