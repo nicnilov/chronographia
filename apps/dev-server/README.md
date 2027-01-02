@@ -75,7 +75,7 @@ A request naming a Tag key in `groupBy`, such as `groupBy=manufacturer`, gets th
 curl "http://localhost:3001/items?groupBy=manufacturer&from=1940-01-01&to=1945-01-01&milestoneKind=first-flight"
 ```
 
-Each sample Item carries a manufacturer and a role Tag, such as `{ "manufacturer": ["Supermarine"], "role": ["military"] }`. They are written in `sampleTagsBySlug` in `src/sample-dataset.ts`, by slug, and `insertItem` writes `tags` out on every Item, as `{}` on one with none (ADR-0004). Concorde has two manufacturers.
+Each sample Item carries a manufacturer and a role Tag, such as `{ "manufacturer": ["Supermarine"], "role": ["military"] }`. They are written in `sampleTagsBySlug` in `src/sample-dataset.ts`, by slug, and `insertItem` writes `tags` out on every Item, as `{}` on one with none (ADR-0004).
 
 ### `GET /items/by-slug/<slug>`
 

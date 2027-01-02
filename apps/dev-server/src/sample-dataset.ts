@@ -388,7 +388,7 @@ const sampleItemsToInsert: readonly ItemToInsert<SampleMilestoneKind>[] = [
  * The sample Items' Tags, by slug: each Item's manufacturer, as it was known when the type first
  * flew, and its role. Kept apart from the Items to insert so each can grow on its own.
  */
-const sampleTagsBySlug: Readonly<Record<string, Tags>> = {
+export const sampleTagsBySlug: Readonly<Record<string, Tags>> = {
   spitfire: { manufacturer: ["Supermarine"], role: ["military"] },
   "spitfire-mk-ix": { manufacturer: ["Supermarine"], role: ["military"] },
   "spitfire-mk-xiv": { manufacturer: ["Supermarine"], role: ["military"] },
@@ -412,8 +412,7 @@ const sampleTagsBySlug: Readonly<Record<string, Tags>> = {
   "tu-104": { manufacturer: ["Tupolev"], role: ["civil"] },
   "tu-95": { manufacturer: ["Tupolev"], role: ["military"] },
   comet: { manufacturer: ["de Havilland"], role: ["civil"] },
-  // Built jointly, so it has both manufacturers (#31 draws it in each of their Sections).
-  concorde: { manufacturer: ["BAC", "Sud Aviation"], role: ["civil"] },
+  concorde: { manufacturer: ["BAC"], role: ["civil"] },
   "tu-144": { manufacturer: ["Tupolev"], role: ["civil"] },
 };
 

@@ -4,7 +4,6 @@ import {
   type Item,
   placementTime,
   type Section,
-  type Tags,
   type ThreadWindow,
   type TimeRange,
 } from "@chronographia/core";
@@ -196,10 +195,9 @@ function sectionList(thread: readonly Item[], groupBy: string | null): Section[]
   if (groupBy === null) return [];
   const values = new Set<string>();
   for (const item of thread) {
-    // The dataset is served unchecked (ADR-0003), so an Item may lack `tags`.
-    const tags: Tags | undefined = item.tags;
-    if (tags === undefined || !Object.hasOwn(tags, groupBy)) continue;
-    for (const value of tags[groupBy] ?? []) values.add(value);
+    // Stored data is assumed valid (ADR-0003), and `tags` is always written out (ADR-0004).
+    if (!Object.hasOwn(item.tags, groupBy)) continue;
+    for (const value of item.tags[groupBy] ?? []) values.add(value);
   }
   return [...values].sort((a, b) => a.localeCompare(b, "en")).map((value) => ({ value }));
 }
