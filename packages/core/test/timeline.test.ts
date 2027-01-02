@@ -18,13 +18,18 @@ import {
 function scriptedDataSource() {
   const requests: {
     readonly request: ThreadRequest;
-    respond(window: ThreadWindow): void;
+    /** Answers the request; a window given no Relations is answered with none. */
+    respond(window: Omit<ThreadWindow, "relations"> & Partial<ThreadWindow>): void;
     fail(error: unknown): void;
   }[] = [];
   const dataSource: DataSource = {
     loadThread(request) {
       return new Promise<ThreadWindow>((resolve, reject) => {
-        requests.push({ request, respond: resolve, fail: reject });
+        requests.push({
+          request,
+          respond: (window) => resolve({ relations: [], ...window }),
+          fail: reject,
+        });
       });
     },
   };

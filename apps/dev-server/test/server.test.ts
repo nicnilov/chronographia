@@ -636,3 +636,85 @@ describe("dev server request log", () => {
     expect(lines[0]).toMatch(/ -> 200$/);
   });
 });
+
+describe("dev server Relations", () => {
+  function item(id: string, date: string, root = true): DatasetItem {
+    return {
+      id,
+      title: id,
+      imageUrl: "",
+      description: "",
+      root,
+      milestones: { "first-flight": { date } },
+    };
+  }
+
+  // Two Roots a decade apart, a member of the first, and a Root of its own far later.
+  const items = [
+    item("early", "1940-01-01"),
+    item("early-variant", "1941-01-01", false),
+    item("later", "1950-01-01"),
+    item("much-later", "1990-01-01"),
+  ];
+  const relations = [
+    { from: "early-variant", to: "early", kind: "variant-of" },
+    { from: "early", to: "later", kind: "influenced" },
+    { from: "later", to: "much-later", kind: "competitor" },
+  ];
+
+  async function getRelations(baseUrl: string, params: Params) {
+    const result = await getItems(baseUrl, params);
+    expect(result.status).toBe(200);
+    return (result.body as { relations?: unknown }).relations;
+  }
+
+  it("serves with each window the Relations that touch its Items, and no others", async () => {
+    const baseUrl = await start({ dataset: { items, relations } });
+
+    // The Main View's window holds only the early Root: the Relations from its member and to
+    // the later Root touch it, the one between the later Roots doesn't.
+    expect(
+      await getRelations(baseUrl, {
+        from: "1939-01-01",
+        to: "1945-01-01",
+        milestoneKind: "first-flight",
+      }),
+    ).toEqual([
+      { from: "early-variant", to: "early", kind: "variant-of" },
+      { from: "early", to: "later", kind: "influenced" },
+    ]);
+    // A window with no Items has no Relations.
+    expect(
+      await getRelations(baseUrl, {
+        from: "1960-01-01",
+        to: "1970-01-01",
+        milestoneKind: "first-flight",
+      }),
+    ).toEqual([]);
+  });
+
+  it("serves the Relations that touch a Lineage's Items", async () => {
+    const baseUrl = await start({ dataset: { items, relations } });
+
+    expect(
+      await getRelations(baseUrl, { lineage: "early", lineageRelation: "variant-of" }),
+    ).toEqual([
+      { from: "early-variant", to: "early", kind: "variant-of" },
+      { from: "early", to: "later", kind: "influenced" },
+    ]);
+  });
+
+  it("serves sample Relations between Lineage Roots on the Main View, such as the Concorde and the Tu-144", async () => {
+    const baseUrl = await start();
+    const concorde = await idOfSlug(baseUrl, "concorde");
+    const tu144 = await idOfSlug(baseUrl, "tu-144");
+
+    const served = (await getRelations(baseUrl, {})) as {
+      from: string;
+      to: string;
+      kind: string;
+    }[];
+
+    expect(served).toContainEqual({ from: tu144, to: concorde, kind: "competitor" });
+  });
+});

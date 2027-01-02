@@ -80,6 +80,24 @@
       .chronographia-item-title {
         display: block;
       }
+      /* Relations, drawn over the Items, one colour per kind. */
+      .chronographia-relation {
+        stroke: #777;
+        stroke-width: 1.5;
+      }
+      .chronographia-relation-variant-of {
+        stroke: #2a5db0;
+      }
+      .chronographia-relation-derived-from {
+        stroke: #2a8a5d;
+      }
+      .chronographia-relation-influenced {
+        stroke: #b07a2a;
+        stroke-dasharray: 4 3;
+      }
+      .chronographia-relation-competitor {
+        stroke: #b02a4a;
+      }
       .chronographia-card {
         z-index: 1;
         box-sizing: border-box;
@@ -173,6 +191,15 @@
       Tier. An Item goes in the first Tier with room for it, so an earlier Item can sit below
       later ones. The Thread grows to hold its Tiers; the Timeline keeps its height and scrolls
       vertically, with the axis pinned, once they no longer fit.
+    </p>
+    <p>
+      Relations between Items on show are drawn as elbow connectors with rounded corners:
+      <span style="color: #2a5db0">variant-of</span>,
+      <span style="color: #2a8a5d">derived-from</span>,
+      <span style="color: #b07a2a">influenced</span> (dashed) and
+      <span style="color: #b02a4a">competitor</span>. They follow their Items as you pan and
+      zoom. A Relation whose other end isn't on show, such as the Spitfire's to its variants on
+      the Main View, is not drawn yet.
     </p>
     <p>
       Click an Item to open its Card. Close it with its &times; button, with Escape, or by

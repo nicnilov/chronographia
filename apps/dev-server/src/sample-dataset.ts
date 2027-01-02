@@ -62,7 +62,7 @@ function insertItem<Kind extends string>(item: ItemToInsert<Kind>): Item<Kind, S
  * A Relation as the dev server holds it: the Item with id `from` relates to the one with id `to`
  * as `kind` says. For a Lineage Relation such as variant-of, `from` is the member and `to` the
  * Item it derives from, so a Lineage grows from a Root along Relations that point to it.
- * Relations are not served yet.
+ * Each window is served with the Relations that touch its Items.
  */
 export interface DatasetRelation {
   readonly from: string;
@@ -432,6 +432,13 @@ const sampleRelationsToInsert: readonly RelationToInsert[] = [
   { fromSlug: "f-4e", toSlug: "f-4", kind: "variant-of" },
   // The Tu-104 airliner is a type of its own, derived from the Tu-16 bomber.
   { fromSlug: "tu-104", toSlug: "tu-16", kind: "derived-from" },
+  // Relations between Lineage Roots, so the Main View has Relations to draw.
+  { fromSlug: "bf-109", toSlug: "spitfire", kind: "competitor" },
+  { fromSlug: "bf-109", toSlug: "hurricane", kind: "competitor" },
+  { fromSlug: "f-86", toSlug: "mig-15", kind: "competitor" },
+  { fromSlug: "mig-15", toSlug: "mig-21", kind: "influenced" },
+  { fromSlug: "comet", toSlug: "tu-104", kind: "influenced" },
+  { fromSlug: "tu-144", toSlug: "concorde", kind: "competitor" },
 ];
 
 /** The sample Relations as stored, referring to Items by their ids. */

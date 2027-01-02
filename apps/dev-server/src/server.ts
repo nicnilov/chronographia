@@ -1,6 +1,12 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
-import { type Item, placementTime, type ThreadWindow, type TimeRange } from "@chronographia/core";
+import {
+  type Item,
+  placementTime,
+  type Relation,
+  type ThreadWindow,
+  type TimeRange,
+} from "@chronographia/core";
 // Relative imports use ".ts": Node runs these files directly via type stripping, with no compile step.
 import {
   type Dataset,
@@ -216,6 +222,20 @@ function threadItems(dataset: Dataset, searchParams: URLSearchParams): ItemsResu
   return { items: thread.filter((item) => itemsInWindow.has(item) || item === rootItem) };
 }
 
+/**
+ * The Relations that touch the served Items: those with at least one end among them, in dataset
+ * order, with only the keys a Relation has.
+ */
+function relationsTouching(
+  relations: readonly DatasetRelation[],
+  items: readonly Item[],
+): Relation[] {
+  const ids = new Set(items.map((item) => item.id));
+  return relations
+    .filter((relation) => ids.has(relation.from) || ids.has(relation.to))
+    .map(({ from, to, kind }) => ({ from, to, kind }));
+}
+
 function route(
   dataset: Dataset,
   request: IncomingMessage,
@@ -252,7 +272,10 @@ function route(
       return;
     }
     // The body is exactly the ThreadWindow a Data Source answers with.
-    const body: ThreadWindow = { items: result.items };
+    const body: ThreadWindow = {
+      items: result.items,
+      relations: relationsTouching(dataset.relations, result.items),
+    };
     sendJson(response, 200, body);
     return;
   }

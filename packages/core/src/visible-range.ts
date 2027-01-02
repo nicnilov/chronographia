@@ -34,9 +34,14 @@ export function percentOf(fraction: number): string {
   return `${(fraction * 100).toFixed(10)}%`;
 }
 
+/** Where a point in time sits across the visible range, as a fraction of its width. */
+export function fractionAt(range: VisibleRange, timeMs: number): number {
+  return (timeMs - range.startMs) / range.durationMs;
+}
+
 /** Where a point in time sits across the visible range, in percent. */
 export function percentAt(range: VisibleRange, timeMs: number): string {
-  return percentOf((timeMs - range.startMs) / range.durationMs);
+  return percentOf(fractionAt(range, timeMs));
 }
 
 /** How far a point in time sits before the end of the visible range, in percent. */

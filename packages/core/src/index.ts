@@ -13,3 +13,4 @@ export type {
 } from "./data-source.ts";
 export { placementTime } from "./placement.ts";
 export type { HistoricalDate, Item, Milestones } from "./item.ts";
+export type { Relation } from "./relation.ts";

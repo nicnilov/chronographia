@@ -15,7 +15,7 @@ Answers `{ "status": "ok" }`.
 
 ### `GET /items`
 
-Answers with a `ThreadWindow` from `@chronographia/core`: `{ "items": Item[] }`, in dataset order. Every Item is served as stored, with its `root` flag written out (see [Lineages in the dataset](#lineages-in-the-dataset)) and its slug under `data` (see [Ids and slugs](#ids-and-slugs)).
+Answers with a `ThreadWindow` from `@chronographia/core`: `{ "items": Item[], "relations": Relation[] }`, with Items in dataset order. `relations` holds every Relation with at least one end among the served Items, in dataset order, as `{ "from", "to", "kind" }` with ids, so a window with no Items has none. Every Item is served as stored, with its `root` flag written out (see [Lineages in the dataset](#lineages-in-the-dataset)) and its slug under `data` (see [Ids and slugs](#ids-and-slugs)).
 
 A request that names no Lineage is for the Main View, so it is answered with the Lineage Roots only: the Items with `root: true`. With no window either, every Lineage Root is served. A windowed request names the window and the Timeline's declared Milestone kinds:
 
@@ -75,7 +75,7 @@ Answers with the Item whose slug is `<slug>`, as stored, such as `/items/by-slug
 
 Every Item carries `root`: `true` for a Lineage Root, `false` for an Item that is only a member of another Lineage. The Item schema is strict (ADR-0004), so the flag is stored and served on Roots too. An Item to insert in `src/sample-dataset.ts` may leave it out for a Root: `insertItem`, which inserts each one into the dataset, writes it out as `root: true`. That is the only place it defaults. The server serves Items as stored and never fills `root` in per request, so an Item in a given `dataset` without `root` is not a Lineage Root.
 
-Relations live in `sampleRelations` in `src/sample-dataset.ts`. They define Lineages but aren't served yet. Each refers to its Items by id. They are written by slug, for readability, and `insertRelation` turns each slug into the Item's id as the Relation is inserted; an unknown slug stops the server at startup. The dataset has these Lineages along `variant-of`:
+Relations live in `sampleRelations` in `src/sample-dataset.ts`. They define Lineages, and each response serves those that touch its Items. Each refers to its Items by id. They are written by slug, for readability, and `insertRelation` turns each slug into the Item's id as the Relation is inserted; an unknown slug stops the server at startup. The dataset has these Lineages along `variant-of`:
 
 - The Spitfire: the Mk IX, Mk XIV and F Mk 24, and the Seafire, which is a Root.
 - The Seafire: the Seafire F Mk XV and F Mk 47.
@@ -83,6 +83,8 @@ Relations live in `sampleRelations` in `src/sample-dataset.ts`. They define Line
 - The F-4: the F-4E.
 
 The Tu-104 is `derived-from` the Tu-16, so it doesn't join a Lineage along `variant-of` alone.
+
+So that the Main View has Relations to draw, some Relations join Lineage Roots: the Bf 109 is a `competitor` of the Spitfire and the Hurricane, the F-86 of the MiG-15 and the Tu-144 of the Concorde, and the MiG-15 `influenced` the MiG-21 and the Comet the Tu-104. The Seafire's `variant-of` the Spitfire joins two Roots too.
 
 ## Ids and slugs
 

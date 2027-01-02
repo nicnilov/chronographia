@@ -103,6 +103,7 @@ function showTimeline(lineageRootId: string | undefined): void {
     // out, the axis marks every 50,000 years, or every 100,000 on an axis narrower than about
     // 640 px.
     zoomBounds: { minDurationMs: 10, maxDurationMs: 2 * 8.64e15 },
+    relationCornerRadiusPx: 6,
     ...(!useDefaultCard && { renderCard: hostCardRenderer(milestoneKinds) }),
   });
 }
