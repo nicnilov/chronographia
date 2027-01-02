@@ -162,6 +162,20 @@ describe("dev server", () => {
     expect(present).toContainEqual({ developmentStart: true, firstFlight: false });
     expect(present).toContainEqual({ developmentStart: false, firstFlight: false });
   });
+  it("serves Main View Items with a service period, and Items still in service", async () => {
+    // The dev page draws the Span from service entry to retirement as a bar.
+    const { slugs, body } = await getItems(baseUrl, {});
+    const servicePeriod = (slug: string) => {
+      const milestones = body.items?.find((item) => item.data?.slug === slug)?.milestones;
+      return [milestones?.["service-entry"]?.date, milestones?.retired?.date];
+    };
+
+    expect(slugs).toEqual(expect.arrayContaining(["spitfire", "concorde", "mig-21"]));
+    expect(servicePeriod("spitfire")).toEqual(["1938-08-04", "1961-01-01"]);
+    expect(servicePeriod("concorde")).toEqual(["1976-01-21", "2003-10-24"]);
+    // The MiG-21 has not been retired everywhere, so it has no bar.
+    expect(servicePeriod("mig-21")).toEqual(["1959-01-01", undefined]);
+  });
 });
 
 describe("dev server latency", () => {

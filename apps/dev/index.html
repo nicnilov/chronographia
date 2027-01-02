@@ -80,6 +80,15 @@
       .chronographia-item-title {
         display: block;
       }
+      /* A Span bar sits just below its Item's box, as tall as this makes it. The bottom border
+         keeps a gap to the next Item below, as the Items' own transparent borders do. */
+      .chronographia-span {
+        height: 0.3rem;
+        border-bottom: 0.4rem solid transparent;
+        background: #2a5db0;
+        background-clip: padding-box;
+        opacity: 0.6;
+      }
       .chronographia-card {
         z-index: 1;
         box-sizing: border-box;
@@ -173,6 +182,12 @@
       Tier. An Item goes in the first Tier with room for it, so an earlier Item can sit below
       later ones. The Thread grows to hold its Tiers; the Timeline keeps its height and scrolls
       vertically, with the axis pinned, once they no longer fit.
+    </p>
+    <p>
+      An Item with a service entry and a retirement is drawn with a bar covering its service
+      period, from the first date to the second, just below its box. Items still in service, or
+      with no service entry, have no bar. A bar counts as part of its Item when Items are
+      stacked, so no other Item is drawn over it.
     </p>
     <p>
       Click an Item to open its Card. Close it with its &times; button, with Escape, or by

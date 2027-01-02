@@ -86,6 +86,7 @@ function mount(
     zoomBounds?: TimelineOptions["zoomBounds"];
     timeBounds?: TimeRange;
     renderCard?: TimelineOptions["renderCard"];
+    spans?: TimelineOptions["spans"];
   } = {},
 ) {
   container = document.createElement("div");
@@ -101,6 +102,7 @@ function mount(
     zoomBounds: options.zoomBounds ?? { minDurationMs: day, maxDurationMs: 365_250 * day },
     ...(options.timeBounds && { timeBounds: options.timeBounds }),
     ...(options.renderCard && { renderCard: options.renderCard }),
+    ...(options.spans && { spans: options.spans }),
   });
   return timeline;
 }
@@ -2428,6 +2430,262 @@ describe("Stacking Items", () => {
         expect(root.scrollTop).toBe(0);
       });
     });
+  });
+});
+
+describe("Spans", () => {
+  const milestoneKinds = ["first-flight", "service-entry", "retired"];
+  const servicePeriod = { start: "service-entry", end: "retired" };
+
+  /** In service from 1938-08-04 to 1947-01-01, 3137 and 6209 days after the default range starts. */
+  const spitfireInService = item({
+    id: "spitfire",
+    milestones: {
+      "first-flight": { date: "1936-03-05" },
+      "service-entry": { date: "1938-08-04" },
+      retired: { date: "1947-01-01" },
+    },
+  });
+
+  function renderedBars(): HTMLElement[] {
+    return [...container.querySelectorAll<HTMLElement>(".chronographia-span")];
+  }
+
+  function rightPercent(element: HTMLElement | undefined): number {
+    if (!element) throw new Error("Expected an element");
+    const match = /^(-?[\d.]+)%$/.exec(element.style.right);
+    if (!match?.[1]) throw new Error(`Unexpected right "${element.style.right}"`);
+    return Number(match[1]);
+  }
+
+  async function mountWithItems(items: Item[], spans: TimelineOptions["spans"] = [servicePeriod]) {
+    const fake = scriptedDataSource();
+    mount(fake.dataSource, { milestoneKinds, spans });
+    fake.lastRequest().respond({ items });
+    await settle();
+    return fake;
+  }
+
+  it("draws a bar for an Item with both Milestones of a Span, from the first date to the second", async () => {
+    await mountWithItems([spitfireInService]);
+
+    const bars = renderedBars();
+    expect(bars).toHaveLength(1);
+    expect(bars[0]?.dataset.itemId).toBe("spitfire");
+    expect(leftPercent(bars[0])).toBeCloseTo((3137 / 7305) * 100, 6);
+    // It ends 7305 - 6209 = 1096 days before the end of the range.
+    expect(rightPercent(bars[0])).toBeCloseTo((1096 / 7305) * 100, 6);
+    // Alongside its Item's marker, which stays where its Placement Milestone puts it.
+    expect(leftPercent(renderedItems()[0])).toBeCloseTo(spitfireLeft, 6);
+  });
+
+  it("draws no bar for an Item missing either Milestone of the Span", async () => {
+    await mountWithItems([
+      item({
+        id: "hurricane",
+        milestones: {
+          "first-flight": { date: "1935-11-06" },
+          "service-entry": { date: "1937-12-01" },
+        },
+      }),
+      item({
+        id: "seafire",
+        milestones: { "first-flight": { date: "1942-01-01" }, retired: { date: "1949-01-01" } },
+      }),
+      item({ id: "meteor", milestones: { "first-flight": { date: "1943-03-05" } } }),
+    ]);
+
+    expect(renderedItems()).toHaveLength(3);
+    expect(renderedBars()).toEqual([]);
+  });
+
+  it("draws no bar for a Span that would end before it starts", async () => {
+    await mountWithItems([
+      item({
+        id: "hurricane",
+        milestones: {
+          "first-flight": { date: "1935-11-06" },
+          "service-entry": { date: "1937-12-01" },
+          retired: { date: "1937-01-01" },
+        },
+      }),
+    ]);
+
+    expect(renderedItems()).toHaveLength(1);
+    expect(renderedBars()).toEqual([]);
+  });
+
+  it("draws no bars when no Span is configured", async () => {
+    await mountWithItems([spitfireInService], []);
+
+    expect(renderedItems()).toHaveLength(1);
+    expect(renderedBars()).toEqual([]);
+  });
+
+  it("draws a bar for each configured Span the Item has both Milestones of", async () => {
+    const development = { start: "first-flight", end: "service-entry" };
+    await mountWithItems([spitfireInService], [development, servicePeriod]);
+
+    const bars = renderedBars();
+    expect(bars.map((bar) => [bar.dataset.spanStart, bar.dataset.spanEnd])).toEqual([
+      ["first-flight", "service-entry"],
+      ["service-entry", "retired"],
+    ]);
+    // From the first flight to service entry, 2255 to 3137 days after the range starts.
+    expect(leftPercent(bars[0])).toBeCloseTo(spitfireLeft, 6);
+    expect(rightPercent(bars[0])).toBeCloseTo(((7305 - 3137) / 7305) * 100, 6);
+  });
+
+  it("moves the bar with its Item as the Timeline pans and zooms", async () => {
+    // At 730.5 px across the default 7305-day range, one pixel is 10 days.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 730.5, 400),
+    );
+    try {
+      await mountWithItems([spitfireInService]);
+      const thread = container.querySelector<HTMLElement>(".chronographia-thread");
+      if (!thread) throw new Error("No Thread rendered");
+
+      // Dragging left by 36.5 px pans by 365 days, to 1931-01-01 to 1951-01-01.
+      thread.dispatchEvent(pointer("pointerdown", 400));
+      thread.dispatchEvent(pointer("pointermove", 363.5));
+      thread.dispatchEvent(pointer("pointerup", 363.5));
+
+      const [bar] = renderedBars();
+      expect(leftPercent(bar)).toBeCloseTo(((3137 - 365) / 7305) * 100, 6);
+      expect(rightPercent(bar)).toBeCloseTo(((1096 + 365) / 7305) * 100, 6);
+
+      // Zooming in around the bar's start keeps it in place, and stretches its end away.
+      const startPx = ((3137 - 365) / 7305) * 730.5;
+      thread.dispatchEvent(wheelEvent(startPx, { deltaY: -100 }));
+
+      expect(leftPercent(bar)).toBeCloseTo(((3137 - 365) / 7305) * 100, 6);
+      expect(rightPercent(bar)).toBeLessThan(((1096 + 365) / 7305) * 100);
+      // The end stays as far after the start as the Item's dates say: 3072 days, at the
+      // zoomed scale.
+      const durationDays = 7305 / 1.25;
+      expect(100 - leftPercent(bar) - rightPercent(bar)).toBeCloseTo(
+        (3072 / durationDays) * 100,
+        6,
+      );
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  describe("stacked with their Items", () => {
+    // As in "Stacking Items": 730.5 px across the default 7305-day range, one pixel to 10 days,
+    // with each Item's box 96 px wide, covering 960 days, and 60 px tall. The host's CSS makes
+    // each bar 8 px tall.
+    beforeEach(() => {
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        if (this.classList.contains("chronographia-item")) return new DOMRect(0, 0, 96, 60);
+        if (this.classList.contains("chronographia-span")) return new DOMRect(0, 0, 0, 8);
+        return new DOMRect(0, 0, 730.5, 400);
+      });
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    /** First flown 1943-03-05, 4811 days in: clear of the Spitfire's box, but not of its bar. */
+    const meteor = item({ id: "meteor", milestones: { "first-flight": { date: "1943-03-05" } } });
+    /** First flown 1935-11-06, 120 days before the Spitfire: their boxes overlap. */
+    const hurricane = item({
+      id: "hurricane",
+      milestones: { "first-flight": { date: "1935-11-06" } },
+    });
+
+    function tops(): Record<string, string> {
+      return Object.fromEntries(
+        renderedItems().map((element) => [element.dataset.itemId, element.style.top]),
+      );
+    }
+
+    function threadHeight(): string | undefined {
+      return container.querySelector<HTMLElement>(".chronographia-thread")?.style.height;
+    }
+
+    it("stacks an Item below another whose bar its box would overlap", async () => {
+      await mountWithItems([spitfireInService, meteor]);
+
+      // The Spitfire's Tier is as tall as its box and bar together.
+      expect(tops()).toEqual({ spitfire: "0px", meteor: "68px" });
+      expect(threadHeight()).toBe("128px");
+    });
+
+    it("draws the bar just below its Item's box, in the Item's Tier", async () => {
+      await mountWithItems([spitfireInService, meteor, hurricane]);
+
+      // The Hurricane's box overlaps the Spitfire's, which goes in the second Tier. The Meteor
+      // clears the Hurricane, so it shares the first.
+      expect(tops()).toEqual({ spitfire: "60px", meteor: "0px", hurricane: "0px" });
+      expect(renderedBars()[0]?.style.top).toBe("120px");
+      expect(threadHeight()).toBe("128px");
+    });
+
+    it("stacks an Item's several bars one below another", async () => {
+      const development = { start: "first-flight", end: "service-entry" };
+      await mountWithItems([spitfireInService], [development, servicePeriod]);
+
+      expect(renderedBars().map((bar) => bar.style.top)).toEqual(["60px", "68px"]);
+      expect(threadHeight()).toBe("76px");
+    });
+
+    it("stacks an Item below another whose bar starts before that Item's marker", async () => {
+      // The Gladiator's box covers 1247 to 2207 days in, clear of the Spitfire's box from 2255,
+      // but the Spitfire's bar reaches back to its development start, 1096 days in.
+      const spitfireInDevelopment = item({
+        id: "spitfire",
+        milestones: {
+          "development-start": { date: "1933-01-01" },
+          "first-flight": { date: "1936-03-05" },
+        },
+      });
+      const gladiator = item({
+        id: "gladiator",
+        milestones: { "first-flight": { date: "1933-06-01" } },
+      });
+      const fake = scriptedDataSource();
+      mount(fake.dataSource, {
+        milestoneKinds: ["first-flight", "development-start"],
+        spans: [{ start: "development-start", end: "first-flight" }],
+      });
+      fake.lastRequest().respond({ items: [spitfireInDevelopment, gladiator] });
+      await settle();
+
+      expect(tops()).toEqual({ spitfire: "0px", gladiator: "68px" });
+    });
+  });
+
+  it("leaves the bar's look to the host's CSS", async () => {
+    const style = document.createElement("style");
+    style.textContent = `
+      .chronographia-span { background-color: rgb(1, 2, 3); height: 4px; }
+      .chronographia-span[data-span-start="service-entry"] { border-top-color: rgb(4, 5, 6); }
+    `;
+    document.head.append(style);
+    try {
+      await mountWithItems([spitfireInService]);
+      const [bar] = renderedBars();
+      if (!bar) throw new Error("No bar rendered");
+
+      expect(getComputedStyle(bar).backgroundColor).toBe("rgb(1, 2, 3)");
+      expect(getComputedStyle(bar).height).toBe("4px");
+      expect(getComputedStyle(bar).borderTopColor).toBe("rgb(4, 5, 6)");
+      // The library sets only where the bar is, never how it looks.
+      const inlineProperties = Array.from({ length: bar.style.length }, (_, i) =>
+        bar.style.item(i),
+      );
+      expect(["left", "position", "right", "top"]).toEqual(
+        expect.arrayContaining(inlineProperties),
+      );
+    } finally {
+      style.remove();
+    }
   });
 });
 

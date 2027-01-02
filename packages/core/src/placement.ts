@@ -2,7 +2,8 @@ import type { Item } from "./item.ts";
 import type { IntervalMs } from "./interval.ts";
 import { firstFreeTier, type Stacking, type TieredExtent } from "./stacking.ts";
 import { calendarTimeModel, type TimeModel } from "./time-model.ts";
-import { percentAt, type VisibleRange } from "./visible-range.ts";
+import type { Span } from "./span.ts";
+import { percentAt, percentBeforeEnd, type VisibleRange } from "./visible-range.ts";
 
 /**
  * Where an Item sits on the time scale of `timeModel`: the time of its Placement Milestone, the
@@ -17,12 +18,17 @@ function placementTimeIn(
   milestoneKinds: readonly string[],
   timeModel: TimeModel,
 ): number | undefined {
-  // Object.hasOwn, so a kind like "constructor" cannot match a built-in property.
   const placement = milestoneKinds
-    .map((kind) => (Object.hasOwn(item.milestones, kind) ? item.milestones[kind] : undefined))
+    .map((kind) => milestoneOf(item, kind))
     .find((milestone) => milestone !== undefined);
   if (placement === undefined) return undefined;
   return timeModel.timeOf(placement);
+}
+
+/** The Item's Milestone of the given kind, if it has one. */
+function milestoneOf(item: Item, kind: string) {
+  // Object.hasOwn, so a kind like "constructor" cannot match a built-in property.
+  return Object.hasOwn(item.milestones, kind) ? item.milestones[kind] : undefined;
 }
 
 /**
@@ -52,6 +58,37 @@ export interface PlacedItem<Kind extends string = string, Data = unknown> {
   readonly item: Item<Kind, Data>;
   readonly element: HTMLElement;
   readonly placementMs: number;
+  /** The bars of the Spans the Item has both Milestones of, in the order the Spans are given. */
+  readonly spanBars: readonly SpanBar[];
+}
+
+/** A drawn bar covering one of an Item's Spans, from `startMs` to `endMs`. */
+interface SpanBar {
+  readonly element: HTMLElement;
+  readonly startMs: number;
+  readonly endMs: number;
+}
+
+/**
+ * The bar for the Item's Span, or undefined when the Item lacks either of its Milestones, when
+ * either date cannot be read, or when the Span would end before it starts.
+ */
+function drawSpanBar(item: Item, span: Span, timeModel: TimeModel): SpanBar | undefined {
+  const start = milestoneOf(item, span.start);
+  const end = milestoneOf(item, span.end);
+  if (start === undefined || end === undefined) return undefined;
+  const startMs = timeModel.timeOf(start);
+  const endMs = timeModel.timeOf(end);
+  if (startMs === undefined || endMs === undefined || endMs < startMs) return undefined;
+
+  const element = document.createElement("div");
+  element.className = "chronographia-span";
+  element.dataset.itemId = item.id;
+  // So host CSS can style each Span its own way.
+  element.dataset.spanStart = span.start;
+  element.dataset.spanEnd = span.end;
+  element.style.position = "absolute";
+  return { element, startMs, endMs };
 }
 
 /** The default Item renderer: the Item's image and title. */
@@ -72,6 +109,7 @@ function defaultItemContent(item: Item): Node[] {
 function placeItem<Kind extends string, Data>(
   item: Item<Kind, Data>,
   milestoneKinds: readonly Kind[],
+  spans: readonly Span<Kind>[],
   timeModel: TimeModel,
 ): PlacedItem<Kind, Data> | undefined {
   // An Item with no Placement Milestone, or one whose date cannot be read, is left out. The other
@@ -84,14 +122,22 @@ function placeItem<Kind extends string, Data>(
   element.dataset.itemId = item.id;
   element.style.position = "absolute";
   element.append(...defaultItemContent(item));
-  return { item, element, placementMs };
+  const spanBars = spans
+    .map((span) => drawSpanBar(item, span, timeModel))
+    .filter((bar) => bar !== undefined);
+  return { item, element, placementMs, spanBars };
 }
 
-/** A drawn Item's box as stacked: its Tier, the time it covers, and how tall it is. */
+/**
+ * A drawn Item's box as stacked: its Tier, the time it covers, and how tall it is. The box holds
+ * the Item's marker with its Span bars below it, one under another, and covers the time of both.
+ */
 interface StackedBox {
   readonly tier: number;
   readonly extent: IntervalMs;
   readonly heightPx: number;
+  /** How far below the top of the box each of the Item's Span bars sits. */
+  readonly barOffsetsPx: readonly number[];
 }
 
 /**
@@ -107,17 +153,26 @@ function stackItems(
   alreadyTiered: readonly TieredExtent[],
 ): [PlacedItem, StackedBox][] {
   const measured = placedItems.map((placed) => {
-    const box = placed.element.getBoundingClientRect();
-    const extent = { startMs: placed.placementMs, endMs: placed.placementMs + box.width * msPerPx };
-    return { placed, extent, heightPx: box.height };
+    const marker = placed.element.getBoundingClientRect();
+    let startMs = placed.placementMs;
+    let endMs = placed.placementMs + marker.width * msPerPx;
+    let heightPx = marker.height;
+    const barOffsetsPx: number[] = [];
+    for (const bar of placed.spanBars) {
+      startMs = Math.min(startMs, bar.startMs);
+      endMs = Math.max(endMs, bar.endMs);
+      barOffsetsPx.push(heightPx);
+      heightPx += bar.element.getBoundingClientRect().height;
+    }
+    return { placed, extent: { startMs, endMs }, heightPx, barOffsetsPx };
   });
   const tiers = stacking(
     measured.map(({ extent }) => extent),
     alreadyTiered,
   );
-  return measured.map(({ placed, extent, heightPx }, index) => [
+  return measured.map(({ placed, extent, heightPx, barOffsetsPx }, index) => [
     placed,
-    { tier: tiers[index] ?? 0, extent, heightPx },
+    { tier: tiers[index] ?? 0, extent, heightPx, barOffsetsPx },
   ]);
 }
 
@@ -136,8 +191,13 @@ function placeTiers(band: HTMLElement, stackedBoxes: ReadonlyMap<PlacedItem, Sta
     // A Tier no Item was given is left with no height.
     topPx += tierHeightsPx[tier] ?? 0;
   }
-  for (const [placed, { tier }] of stackedBoxes)
-    placed.element.style.top = `${tierTopsPx[tier] ?? 0}px`;
+  for (const [placed, { tier, barOffsetsPx }] of stackedBoxes) {
+    const boxTopPx = tierTopsPx[tier] ?? 0;
+    placed.element.style.top = `${boxTopPx}px`;
+    placed.spanBars.forEach((bar, index) => {
+      bar.element.style.top = `${boxTopPx + (barOffsetsPx[index] ?? 0)}px`;
+    });
+  }
   band.style.height = `${topPx}px`;
 }
 
@@ -170,6 +230,7 @@ export interface ThreadBand<Kind extends string = string, Data = unknown> {
 export function createThreadBand<Kind extends string, Data>(
   milestoneKinds: readonly Kind[],
   timeModel: TimeModel,
+  spans: readonly Span<Kind>[],
   stacking: Stacking = firstFreeTier,
 ): ThreadBand<Kind, Data> {
   const element = document.createElement("div");
@@ -206,8 +267,13 @@ export function createThreadBand<Kind extends string, Data>(
       placeTiers(element, stackedBoxes);
       stackedAt = { durationMs: range.durationMs, widthPx };
     }
-    for (const placed of placedItems)
+    for (const placed of placedItems) {
       placed.element.style.left = percentAt(range, placed.placementMs);
+      for (const bar of placed.spanBars) {
+        bar.element.style.left = percentAt(range, bar.startMs);
+        bar.element.style.right = percentBeforeEnd(range, bar.endMs);
+      }
+    }
     return !stackedAtScale;
   }
 
@@ -219,13 +285,19 @@ export function createThreadBand<Kind extends string, Data>(
       for (const item of items) {
         if (drawnIds.has(item.id)) continue;
         drawnIds.add(item.id);
-        const placed = placeItem(item, milestoneKinds, timeModel);
+        const placed = placeItem(item, milestoneKinds, spans, timeModel);
         if (placed) newItems.push(placed);
       }
       if (newItems.length === 0) return;
       placedItems = [...placedItems, ...newItems];
       // In the document first, so their boxes can be measured for stacking.
-      element.append(...newItems.map((placed) => placed.element));
+      // Each Item's bars go before it, so the Item is drawn over them where they meet.
+      element.append(
+        ...newItems.flatMap((placed) => [
+          ...placed.spanBars.map((bar) => bar.element),
+          placed.element,
+        ]),
+      );
       const { widthPx, stackedAtScale } = measureScale(range);
       if (stackedAtScale) {
         // Stacked around the drawn Items, which keep their Tiers, so none jumps while panning.

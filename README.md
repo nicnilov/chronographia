@@ -77,6 +77,14 @@ Nor is an Item drawn whose Placement Milestone has a date that can't be read: th
 
 `placementTime(item, milestoneKinds)` from `@chronographia/core` applies these rules to one Item. A Data Source that answers windowed requests can use it to choose the Items within a window just as the Timeline places them. The dev server does: see `apps/dev-server/README.md`.
 
+## Spans
+
+`createTimeline` takes an optional `spans`: the Spans to draw, each a pair of declared Milestone kinds, such as `[{ start: "service-entry", end: "retired" }]`. An Item with both Milestones of a Span is drawn with a bar covering the time from the first to the second, alongside its marker. An Item missing either Milestone, or one whose dates can't be read or run backwards, has no bar for that Span, and is drawn as usual. A Span naming an undeclared kind fails to type-check (ADR-0003).
+
+Each bar is a `.chronographia-span` element, a sibling of its Item in the Thread, with the Item's id in `data-item-id` and the Span's kinds in `data-span-start` and `data-span-end`, so host CSS can style each Span its own way. The Timeline sets only its `position`, `left`, `right` and `top`, and leaves its look, height included, to the host page: without host CSS a bar has no height and doesn't show.
+
+A bar sits just below its Item's box, and an Item with several Spans has its bars one below another, in the order `spans` gives. When Items are stacked, a bar counts as part of its Item's box: the box covers the time of the marker and of its bars, and is as tall as both together, so no other Item is drawn over a bar. The dev page draws the service periods of the sample aircraft this way.
+
 ## Stacking Items
 
 Items whose boxes would overlap across are stacked in Tiers, so none hides another. The Timeline measures each Item's box as drawn, with `getBoundingClientRect`, and works out how long a stretch of time it covers at the current zoom. Taking the Items in time order, it puts each in the first Tier, from the top, where its box overlaps no other, and sets its `top` so each Tier sits below the one above, as tall as its tallest box. Relations play no part. Tiers do not read in time order from the top: an Item goes in the first Tier with room for it, so an earlier Item can end up in a lower Tier than later ones.

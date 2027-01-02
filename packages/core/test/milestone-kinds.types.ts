@@ -97,3 +97,23 @@ export const renderCardWithDeclaredKinds: TimelineOptions<Kind>["renderCard"] = 
 export const renderCardWithUndeclaredKind: TimelineOptions<Kind>["renderCard"] = ({ item }) =>
   // @ts-expect-error "retired" is not a declared Milestone kind.
   document.createTextNode(item.milestones.retired?.date ?? "");
+
+// Span definitions name declared kinds (ADR-0003).
+createTimeline({
+  container,
+  dataSource: servesDeclaredKinds,
+  milestoneKinds,
+  spans: [{ start: "first-flight", end: "service-entry" }],
+  visibleRange: range,
+  zoomBounds,
+});
+
+createTimeline({
+  container,
+  dataSource: servesDeclaredKinds,
+  milestoneKinds,
+  // @ts-expect-error "retired" is not a declared Milestone kind.
+  spans: [{ start: "service-entry", end: "retired" }],
+  visibleRange: range,
+  zoomBounds,
+});
