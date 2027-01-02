@@ -19,6 +19,7 @@ A ticket or PR comment links to the entry rather than being its only copy. Propo
 
 - `develop` takes changes only through squash-merged PRs, docs included; a ruleset with no bypass blocks direct pushes. Branch each change off `origin/develop` as `impl/<issue>-<slug>`, and open its PR into `develop`.
 - `main` takes `develop` through merge-commit PRs only.
+- A PR from outside the project is handled as `CONTRIBUTING.md` says: one without a triaged ticket is reviewed, and closed with the findings in a comment.
 
 ## Models and delegation
 
