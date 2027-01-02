@@ -71,6 +71,16 @@ A Lineage request with no `lineageRelation`, or whose `lineage` is an Item that 
 
 Answers with the Item whose slug is `<slug>`, as stored, such as `/items/by-slug/mig-21` for the MiG-21. An unknown slug gets `404` with `{ "error": "..." }`. It is not part of the Data Source: the dev page uses it to turn a slug in its own URL, such as `?lineage=mig-21`, into the Item's id before it asks for anything, so every Data Source request carries ids.
 
+### `GET /item-details/<id>`
+
+Answers with the `ItemDetails` from `@chronographia/core` of the Item with id `<id>`, never its slug: `{ "longDescription": string, "images": { "url": string, "caption": string }[] }`. It is what the dev page's HTTP adapter answers the Data Source's `loadItemDetails` with, as a Card opens. An Item the dataset holds no Item Details for gets empty ones, `{ "longDescription": "", "images": [] }`, and an unknown id gets `404` with `{ "error": "..." }`.
+
+```sh
+curl "http://localhost:3001/item-details/01a2d645-5e00-7aae-aa95-c128c0344e41"   # the Spitfire
+```
+
+The sample Item Details live in `src/sample-item-details.ts`, apart from the Items, since they are not part of a loaded Item. They are written by slug, for readability, and stored by id; an unknown slug stops the server at startup. A given `dataset` carries its own as `itemDetails`, keyed by Item id.
+
 #### Lineages in the dataset
 
 Every Item carries `root`: `true` for a Lineage Root, `false` for an Item that is only a member of another Lineage. The Item schema is strict (ADR-0004), so the flag is stored and served on Roots too. An Item to insert in `src/sample-dataset.ts` may leave it out for a Root: `insertItem`, which inserts each one into the dataset, writes it out as `root: true`. That is the only place it defaults. The server serves Items as stored and never fills `root` in per request, so an Item in a given `dataset` without `root` is not a Lineage Root.

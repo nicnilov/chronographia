@@ -1,6 +1,12 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
-import { type Item, placementTime, type ThreadWindow, type TimeRange } from "@chronographia/core";
+import {
+  type Item,
+  type ItemDetails,
+  placementTime,
+  type ThreadWindow,
+  type TimeRange,
+} from "@chronographia/core";
 // Relative imports use ".ts": Node runs these files directly via type stripping, with no compile step.
 import {
   type Dataset,
@@ -9,8 +15,8 @@ import {
   type SampleItemData,
   type SampleMilestoneKind,
   itemWithSlug,
-  sampleDataset,
 } from "./sample-dataset.ts";
+import { sampleDatasetWithItemDetails } from "./sample-item-details.ts";
 
 export type { Dataset, ItemToInsert, DatasetRelation, SampleItemData, SampleMilestoneKind };
 
@@ -22,7 +28,7 @@ export interface DevServerOptions {
   latencyMs?: number;
   /**
    * The Items served, in dataset order, and the Relations between them, which Lineages are worked
-   * out from. Defaults to the sample aviation dataset. It is served unchecked (ADR-0003) and as
+   * out from, and the Item Details of some of them. Defaults to the sample aviation dataset. It is served unchecked (ADR-0003) and as
    * stored: `root` is never filled in per request (ADR-0004).
    */
   dataset?: Dataset;
@@ -257,7 +263,34 @@ function route(
     return;
   }
 
+  const itemDetailsPrefix = "/item-details/";
+  if (request.method === "GET" && pathname.startsWith(itemDetailsPrefix)) {
+    sendItemDetails(dataset, response, pathname.slice(itemDetailsPrefix.length));
+    return;
+  }
+
   sendJson(response, 404, { error: "not found" });
+}
+
+/**
+ * Answers `/item-details/<id>` with the Item Details of the Item with that id, never its slug:
+ * those the dataset holds for it, or empty ones when it holds none, and 404 for an unknown id.
+ * The body is exactly the ItemDetails a Data Source answers with.
+ */
+function sendItemDetails(dataset: Dataset, response: ServerResponse, encodedId: string): void {
+  let id: string;
+  try {
+    id = decodeURIComponent(encodedId);
+  } catch {
+    sendJson(response, 400, { error: "the id is not validly URL-encoded" });
+    return;
+  }
+  if (!dataset.items.some((item) => item.id === id)) {
+    sendJson(response, 404, { error: `no Item "${id}"` });
+    return;
+  }
+  const body: ItemDetails = dataset.itemDetails?.[id] ?? { longDescription: "", images: [] };
+  sendJson(response, 200, body);
 }
 
 /** A request URL with its escapes decoded, for the log, or as sent when it can't be decoded. */
@@ -271,7 +304,7 @@ function readableUrl(url: string): string {
 
 export function createDevServer(options: DevServerOptions = {}) {
   const latencyMs = options.latencyMs ?? 0;
-  const dataset = options.dataset ?? sampleDataset;
+  const dataset = options.dataset ?? sampleDatasetWithItemDetails;
 
   return createServer(async (request, response) => {
     const { pathname, searchParams } = new URL(request.url ?? "/", "http://localhost");

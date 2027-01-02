@@ -87,6 +87,8 @@ function showTimeline(lineageRootId: string | undefined): void {
         throw error;
       }
     },
+    // The Card shows a failed load itself, so it is not reported here.
+    loadItemDetails: (request) => devServerDataSource.loadItemDetails(request),
   };
 
   createTimeline({

@@ -1,4 +1,4 @@
-import type { DataSource, ThreadWindow, TimeRange } from "@chronographia/core";
+import type { DataSource, ItemDetails, ThreadWindow, TimeRange } from "@chronographia/core";
 // Type-only, so nothing from the dev server reaches the browser bundle.
 import type { SampleItemData, SampleMilestoneKind } from "@chronographia/dev-server";
 
@@ -58,6 +58,14 @@ export function createDevServerDataSource(
     return `${options.baseUrl}/items?${query}`;
   }
 
+  /** The URL of the dev server's Item Details for the Item with id `itemId`. */
+  function itemDetailsUrl(itemId: string): string {
+    const query = new URLSearchParams();
+    if (options.latency !== undefined) query.set("latency", options.latency);
+    const search = query.size === 0 ? "" : `?${query}`;
+    return `${options.baseUrl}/item-details/${encodeURIComponent(itemId)}${search}`;
+  }
+
   return {
     async loadThread({
       window: timeWindow,
@@ -69,6 +77,10 @@ export function createDevServerDataSource(
         SampleMilestoneKind,
         SampleItemData
       >;
+    },
+    async loadItemDetails({ itemId, signal }): Promise<ItemDetails> {
+      // The /item-details body is exactly an ItemDetails.
+      return (await getJson(itemDetailsUrl(itemId), { signal })) as ItemDetails;
     },
   };
 }

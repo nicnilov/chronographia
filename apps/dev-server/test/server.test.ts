@@ -1,6 +1,6 @@
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Item } from "@chronographia/core";
+import type { Item, ItemDetails } from "@chronographia/core";
 import { createDevServer, type DevServerOptions, type SampleItemData } from "../src/server.ts";
 
 /** An Item as the dev server stores it, which may carry a slug under `data`. */
@@ -613,6 +613,66 @@ describe("dev server sample ids and slugs", () => {
       slugs: ["mig-21", "mig-21f-13", "mig-21pf", "mig-21mf", "mig-21bis"],
     });
     expect(byId.ids?.[0]).toBe(migId);
+    expect(bySlug.status).toBe(404);
+  });
+});
+
+describe("dev server Item Details", () => {
+  it("serves the Item Details of a sample Item by its id", async () => {
+    const baseUrl = await start();
+    const spitfireId = await idOfSlug(baseUrl, "spitfire");
+
+    const response = await fetch(`${baseUrl}/item-details/${spitfireId}`);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toMatch(/^application\/json/);
+    const details = (await response.json()) as ItemDetails;
+    expect(details.longDescription).toContain("R. J. Mitchell");
+    expect(details.images.length).toBeGreaterThan(0);
+    for (const image of details.images) {
+      expect(image).toEqual({ url: expect.stringMatching(/^https:/), caption: expect.any(String) });
+    }
+  });
+
+  it("serves the Item Details the given dataset holds for an Item, and empty ones for an Item without", async () => {
+    const withDetails: DatasetItem = {
+      id: "with-details",
+      title: "With details",
+      imageUrl: "",
+      description: "",
+      root: true,
+      milestones: { "first-flight": { date: "1950-01-01" } },
+    };
+    const withoutDetails: DatasetItem = { ...withDetails, id: "without-details" };
+    const details: ItemDetails = {
+      longDescription: "A long story.",
+      images: [{ url: "https://example.test/a.png", caption: "A" }],
+    };
+    const baseUrl = await start({
+      dataset: {
+        items: [withDetails, withoutDetails],
+        relations: [],
+        itemDetails: { "with-details": details },
+      },
+    });
+
+    const served = await fetch(`${baseUrl}/item-details/with-details`);
+    const empty = await fetch(`${baseUrl}/item-details/without-details`);
+
+    expect(served.status).toBe(200);
+    expect(await served.json()).toEqual(details);
+    expect(empty.status).toBe(200);
+    expect(await empty.json()).toEqual({ longDescription: "", images: [] });
+  });
+
+  it("answers Item Details for an unknown id, or for a slug, with 404", async () => {
+    const baseUrl = await start();
+
+    const unknown = await fetch(`${baseUrl}/item-details/no-such-id`);
+    const bySlug = await fetch(`${baseUrl}/item-details/spitfire`);
+
+    expect(unknown.status).toBe(404);
+    expect(await unknown.json()).toMatchObject({ error: expect.any(String) });
     expect(bySlug.status).toBe(404);
   });
 });

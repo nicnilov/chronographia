@@ -1,4 +1,4 @@
-import type { HistoricalDate, Item } from "@chronographia/core";
+import type { HistoricalDate, Item, ItemDetails } from "@chronographia/core";
 
 // A small sample aviation dataset of real aircraft. Dates are plain calendar dates for now;
 // where only the year or month is known, the first day of it stands in until Historical
@@ -446,6 +446,11 @@ export const sampleRelations: readonly DatasetRelation[] =
 export interface Dataset<Kind extends string = string> {
   readonly items: readonly Item<Kind, SampleItemData>[];
   readonly relations: readonly DatasetRelation[];
+  /**
+   * The Item Details of some of the Items, keyed by Item id. An Item without an entry has none:
+   * it is served empty Item Details.
+   */
+  readonly itemDetails?: Readonly<Record<string, ItemDetails>>;
 }
 
 export const sampleDataset: Dataset<SampleMilestoneKind> = {
