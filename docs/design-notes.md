@@ -24,3 +24,13 @@ Each host picks its own data store, and the store decides how hard the host's si
 - **Size:** about a few thousand Items for now (the user's estimate).
 - **Dev server:** it keeps its in-memory dataset unless a prototype needs a real store.
 - **Resolved by:** #89.
+
+## A Span in view loads its Item
+
+_2027-01-02, the user, reviewing #12 ([PR #96](https://github.com/nicnilov/chronographia/pull/96))._
+
+"Items should be loaded in such a way that if the bar falls into view, it should be loaded, regardless of whether the item itself is visible." Today a window holds the Items whose Placement Milestone falls inside it (ADR-0006), so an aircraft placed in 1935 and retired in 1961 has no bar when the view is 1950–1960.
+
+- **Conflicts with:** ADR-0006, which selects a window's Items by Placement Milestone only.
+- **Affects:** the window loading from #20, the Data Source contract, #12's Spans, and Clusters from the Data Source (an Item whose Span crosses a bucket may belong to it too).
+- **Resolved by:** #89, which settles zoom-driven loading, or a follow-up ticket if #89 leaves it out.
