@@ -132,7 +132,7 @@ type Point = readonly [x: number, y: number];
 
 /**
  * The corner points of a path drawn with absolute M, H, V and L commands only, rounded to a
- * tenth of a pixel. Fails on any other command, such as a curve.
+ * hundredth of a pixel. Fails on any other command, such as a curve.
  */
 function pathPoints(path: SVGPathElement | undefined): Point[] {
   const d = path?.getAttribute("d");
@@ -150,7 +150,7 @@ function pathPoints(path: SVGPathElement | undefined): Point[] {
     } else if (command === "H") x = next();
     else if (command === "V") y = next();
     else throw new Error(`Unexpected path command "${command}" in "${d}"`);
-    points.push([Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+    points.push([Math.round(x * 100) / 100, Math.round(y * 100) / 100]);
   }
   return points;
 }
@@ -176,4 +176,213 @@ describe("Relations", () => {
     ]);
     expect(relationPaths()).toHaveLength(1);
   });
+
+  it("draws nothing for a Relation whose other end is not rendered", async () => {
+    await mountWith(
+      [spitfire, meteor],
+      [
+        { from: "spitfire", to: "meteor", kind: "influenced" },
+        { from: "spitfire", to: "not-loaded", kind: "competitor" },
+      ],
+    );
+
+    expect(relationPaths().map((path) => path.dataset.relationTo)).toEqual(["meteor"]);
+  });
+
+  it("draws a Relation once its other end arrives in a later window", async () => {
+    const fake = await mountWith(
+      [spitfire],
+      [{ from: "meteor", to: "spitfire", kind: "influenced" }],
+    );
+    expect(relationPaths()).toHaveLength(0);
+
+    // Dragging right across the whole width brings earlier time into view, which is asked for.
+    drag(0, widthPx);
+    fake.lastRequest().respond({ items: [meteor], relations: [] });
+    await settle();
+
+    expect(relationPaths()).toHaveLength(1);
+  });
+
+  it("draws a Relation that several windows bring once", async () => {
+    const relation = { from: "spitfire", to: "meteor", kind: "influenced" };
+    const fake = await mountWith([spitfire, meteor], [relation]);
+
+    drag(0, widthPx);
+    fake.lastRequest().respond({ items: [], relations: [relation] });
+    await settle();
+
+    expect(relationPaths()).toHaveLength(1);
+  });
+
+  it("draws the same connector whichever way the Relation points", async () => {
+    await mountWith(
+      [hurricane, spitfire, meteor],
+      [{ from: "meteor", to: "spitfire", kind: "influenced" }],
+    );
+
+    expect(pathPoints(relationPaths()[0])).toEqual([
+      [321.5, 90],
+      [401.3, 90],
+      [401.3, 30],
+      [481.1, 30],
+    ]);
+  });
+
+  it("joins the left edges of two boxes that overlap across, turning left of both", async () => {
+    // The Hurricane's box, 213.5 to 309.5 px across in the first Tier, overlaps the Spitfire's,
+    // 225.5 to 321.5 px in the second.
+    await mountWith(
+      [hurricane, spitfire],
+      [{ from: "hurricane", to: "spitfire", kind: "competitor" }],
+    );
+
+    const [start, firstTurn, secondTurn, end] = pathPoints(relationPaths()[0]);
+    expect(start).toEqual([213.5, 30]);
+    expect(end).toEqual([225.5, 90]);
+    // Across, down, across: the turn lies left of both boxes.
+    expect(firstTurn?.[1]).toBe(30);
+    expect(secondTurn?.[1]).toBe(90);
+    expect(firstTurn?.[0]).toBe(secondTurn?.[0]);
+    expect(firstTurn?.[0]).toBeLessThan(213.5);
+  });
+
+  it("moves each connector with its Items as the Timeline pans", async () => {
+    await mountWith(
+      [hurricane, spitfire, meteor],
+      [{ from: "spitfire", to: "meteor", kind: "influenced" }],
+    );
+
+    // Left by a tenth of the width, 73.05 px: time moves left by a tenth of the visible range.
+    drag(400, 326.95);
+
+    expect(pathPoints(relationPaths()[0])).toEqual([
+      [248.45, 90],
+      [328.25, 90],
+      [328.25, 30],
+      [408.05, 30],
+    ]);
+  });
+
+  it("moves each connector with its Items as the Timeline zooms", async () => {
+    await mountWith(
+      [hurricane, spitfire, meteor],
+      [{ from: "spitfire", to: "meteor", kind: "influenced" }],
+    );
+
+    // 1000 px of wheel zooms in by 1.25^10, about 9.3132 times, around the Spitfire at 225.5 px.
+    // The Meteor, 255.6 px after it, is then 2380.46 px after it, and every Item is stacked anew
+    // in the first Tier, clear of the others.
+    wheel(225.5, -1000);
+
+    expect(pathPoints(relationPaths()[0])).toEqual([
+      [321.5, 30],
+      [1463.73, 30],
+      [1463.73, 30],
+      [2605.96, 30],
+    ]);
+  });
+
+  it("draws the connectors in one SVG layer above every Item, which lets clicks through", async () => {
+    const fake = await mountWith(
+      [spitfire, meteor],
+      [
+        { from: "spitfire", to: "meteor", kind: "influenced" },
+        { from: "hurricane", to: "spitfire", kind: "competitor" },
+      ],
+    );
+    drag(0, widthPx);
+    fake.lastRequest().respond({ items: [hurricane], relations: [] });
+    await settle();
+
+    const layers = container.querySelectorAll("svg");
+    expect(layers).toHaveLength(1);
+    const layer = layers[0] as SVGSVGElement;
+    expect(relationPaths().every((path) => layer.contains(path))).toBe(true);
+    expect(relationPaths()).toHaveLength(2);
+    // Later in the document than every Item, the Hurricane drawn since included, it paints over
+    // them.
+    for (const element of container.querySelectorAll(".chronographia-item")) {
+      expect(
+        element.compareDocumentPosition(layer) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+    expect(layer.style.pointerEvents).toBe("none");
+  });
+
+  it("marks each connector with its Relation's kind and ends, for the host's CSS", async () => {
+    await mountWith([spitfire, meteor], [{ from: "spitfire", to: "meteor", kind: "variant-of" }]);
+
+    const [path] = relationPaths();
+    expect(path?.classList.contains("chronographia-relation-variant-of")).toBe(true);
+    expect(path?.dataset).toMatchObject({
+      relationFrom: "spitfire",
+      relationTo: "meteor",
+      relationKind: "variant-of",
+    });
+  });
+
+  it("rounds the connector's corners by the given radius", async () => {
+    await mountWith(
+      [hurricane, spitfire, meteor],
+      [{ from: "spitfire", to: "meteor", kind: "influenced" }],
+      { relationCornerRadiusPx: 10 },
+    );
+
+    const d = relationPaths()[0]?.getAttribute("d") ?? "";
+    // Straight segments stop 10 px short of each corner at 401.3 px across, and a curve turns
+    // each corner.
+    const numbers = (d.match(/-?[\d.]+/g) ?? []).map(
+      (text) => Math.round(Number(text) * 100) / 100,
+    );
+    expect(d.match(/[A-Z]/g)).toEqual(["M", "L", "Q", "L", "Q", "H"]);
+    expect(numbers).toEqual([
+      321.5,
+      90, // start, at the Spitfire's right edge
+      391.3,
+      90, // 10 px before the first corner
+      401.3,
+      90,
+      401.3,
+      80, // round the first corner
+      401.3,
+      40, // 10 px before the second corner
+      401.3,
+      30,
+      411.3,
+      30, // round the second corner
+      481.1, // the Meteor's left edge
+    ]);
+  });
 });
+
+/** Drags across the Thread from one horizontal position to others, then lets go. */
+function drag(...clientXs: number[]) {
+  const thread = container.querySelector<HTMLElement>(".chronographia-thread");
+  const [from, ...to] = clientXs;
+  if (!thread || from === undefined) throw new Error("drag needs a Thread and a start");
+  thread.dispatchEvent(pointer("pointerdown", from));
+  for (const x of to) thread.dispatchEvent(pointer("pointermove", x));
+  thread.dispatchEvent(pointer("pointerup", to.at(-1) ?? from));
+}
+
+/** Turns the wheel over the Thread; a negative deltaY zooms in. */
+function wheel(clientX: number, deltaY: number) {
+  const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY });
+  // happy-dom's WheelEvent leaves out the MouseEvent fields a browser's has.
+  Object.defineProperty(event, "clientX", { value: clientX });
+  container.querySelector(".chronographia-thread")?.dispatchEvent(event);
+}
+
+/** A primary, main-button pointer event at the given horizontal position. */
+function pointer(type: string, clientX: number) {
+  return new PointerEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    pointerId: 1,
+    isPrimary: true,
+    button: 0,
+    clientX,
+    clientY: 100,
+  });
+}
