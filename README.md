@@ -77,6 +77,14 @@ Nor is an Item drawn whose Placement Milestone has a date that can't be read: th
 
 `placementTime(item, milestoneKinds)` from `@chronographia/core` applies these rules to one Item. A Data Source that answers windowed requests can use it to choose the Items within a window just as the Timeline places them. The dev server does: see `apps/dev-server/README.md`.
 
+## Spans
+
+`createTimeline` takes an optional `spans`: the Spans to draw, each a pair of declared Milestone kinds, such as `[{ start: "service-entry", end: "retired" }]`. An Item with both Milestones of a Span is drawn with a bar covering the time from the first to the second, alongside the Item. An Item missing either Milestone, or one whose dates can't be read or whose end comes before its start, has no bar for that Span, and is drawn as usual. A Span naming an undeclared kind fails to type-check (ADR-0003).
+
+Each bar is a `.chronographia-span` element, a sibling of its Item in the Thread, with the Item's id in `data-item-id` and the Span's kinds in `data-span-start` and `data-span-end`, so host CSS can style each Span its own way. The Timeline sets only its `position`, `left`, `right` and `top`, and leaves its look, height included, to the host page: without host CSS a bar has no height and doesn't show.
+
+A bar sits in its Item's Tier, along the bottom of the Item's box, and an Item with several Spans has its bars one below another, in the order `spans` gives, the last along the bottom of the box. Bars are drawn behind every Item: in the Thread they come before all the Items, so any Item, its own or another, is drawn over a bar where they meet. They play no part in stacking: Items are stacked by their own boxes, into the same Tiers as with no Spans. Clicking a bar opens its Item's Card, as clicking the Item does; clicking an Item drawn over a bar opens that Item's. The dev page draws the service periods of the sample aircraft this way.
+
 ## Stacking Items
 
 Items whose boxes would overlap across are stacked in Tiers, so none hides another. The Timeline measures each Item's box as drawn, with `getBoundingClientRect`, and works out how long a stretch of time it covers at the current zoom. Taking the Items in time order, it puts each in the first Tier, from the top, where its box overlaps no other, and sets its `top` so each Tier sits below the one above, as tall as its tallest box. Relations play no part. Tiers do not read in time order from the top: an Item goes in the first Tier with room for it, so an earlier Item can end up in a lower Tier than later ones.

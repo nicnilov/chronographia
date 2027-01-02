@@ -93,6 +93,8 @@ function showTimeline(lineageRootId: string | undefined): void {
     container: requireElement("timeline"),
     dataSource,
     milestoneKinds,
+    // Each Item's service period, drawn as a bar behind the Items, for Items that have been retired.
+    spans: [{ start: "service-entry", end: "retired" }],
     visibleRange: {
       start: new Date("1930-01-01T00:00:00Z"),
       end: new Date("1975-01-01T00:00:00Z"),

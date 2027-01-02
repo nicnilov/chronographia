@@ -8,6 +8,7 @@ import {
   zoomByWheel,
 } from "./interaction.ts";
 import { createThreadBand } from "./placement.ts";
+import type { Span } from "./span.ts";
 import { calendarTimeModel, type TimeBoundsMs, type TimeModel } from "./time-model.ts";
 import { keepWithin, type VisibleRange, type ZoomBounds } from "./visible-range.ts";
 import { createWindowTracker } from "./windows.ts";
@@ -30,6 +31,16 @@ export interface TimelineOptions<Kind extends string = string, Data = unknown> {
    * of these kinds it has.
    */
   readonly milestoneKinds: readonly Kind[];
+  /**
+   * The Spans to draw, each a pair of declared Milestone kinds, such as
+   * `[{ start: "service-entry", end: "retired" }]`. An Item with both Milestones of a Span is
+   * drawn with a bar, of class `chronographia-span`, covering the time between them, alongside
+   * the Item. An Item missing either Milestone, or one whose dates can't be read or whose end
+   * comes before its start, has no bar for that Span, and is drawn as usual. Bars are drawn
+   * behind every Item, along the bottom of their own Item's box, and play no part in stacking.
+   * Clicking a bar acts as clicking its Item. Left out, no bars are drawn.
+   */
+  readonly spans?: readonly Span<NoInfer<Kind>>[];
   /**
    * The stretch of time shown at first. The viewer can pan it by dragging and zoom it with
    * the wheel. Its duration must lie within `zoomBounds`, and it must lie within `timeBounds`.
@@ -141,7 +152,7 @@ export function createTimeline<const Kind extends string, Data = unknown>(
   root.append(axis.element);
   axis.render(range);
 
-  const thread = createThreadBand<Kind, Data>(milestoneKinds, timeModel);
+  const thread = createThreadBand<Kind, Data>(milestoneKinds, options.spans ?? [], timeModel);
   root.append(thread.element);
 
   const card = createCardPopup<Kind, Data>(root, options.renderCard);
@@ -204,7 +215,7 @@ export function createTimeline<const Kind extends string, Data = unknown>(
   });
   // The same drag scrolls the Threads vertically when they are taller than the Timeline.
   scrollByDragging(root);
-  // Clicking an Item opens its Card, replacing any open one; clicking elsewhere on the
+  // Clicking an Item, or one of its Span bars, opens its Card, replacing any open one; clicking elsewhere on the
   // Timeline closes it. The Card handles the clicks that belong to it.
   clickWithoutDragging(root, (pressedNode, event) => {
     if (card.ownsClick(pressedNode, event)) return;
