@@ -194,23 +194,21 @@ export function createCardPopup<Kind extends string, Data>(
         /** Whether the Card extends left from its Item, ending at its place in time. */
         readonly extendsLeft: boolean;
         /**
-         * Removes the listeners the open Card added to the document, and aborts its request for
-         * Item Details, if still pending.
+         * Aborted when the Card closes or switches to another Item: it removes the listeners the
+         * open Card added to the document, and aborts its request for Item Details, if pending.
          */
-        readonly listeners: AbortController;
+        readonly openLifetime: AbortController;
       }
     | undefined;
 
   function close(): void {
-    shown?.listeners.abort();
+    shown?.openLifetime.abort();
     shown?.element.remove();
     shown = undefined;
   }
 
-  /** Closes the Card on Escape and on a click outside `root`, until it closes. */
-  function listenForClosing(): AbortController {
-    const listeners = new AbortController();
-    const { signal } = listeners;
+  /** Closes the Card on Escape and on a click outside `root`, until `signal` is aborted. */
+  function listenForClosing(signal: AbortSignal): void {
     ownerDocument.addEventListener(
       "keydown",
       (event) => {
@@ -225,7 +223,6 @@ export function createCardPopup<Kind extends string, Data>(
       },
       { signal },
     );
-    return listeners;
   }
 
   /**
@@ -295,7 +292,9 @@ export function createCardPopup<Kind extends string, Data>(
 
       root.append(element);
       placeVertically(element, placed.element);
-      const listeners = listenForClosing();
+      const openLifetime = new AbortController();
+      const { signal } = openLifetime;
+      listenForClosing(signal);
       // The horizontal side is chosen once, as the Card opens, so it does not jump while the
       // Timeline pans: right from an Item in the left half, left from one in the right half.
       shown = {
@@ -303,21 +302,24 @@ export function createCardPopup<Kind extends string, Data>(
         itemId: item.id,
         placementMs: placed.placementMs,
         extendsLeft: placed.placementMs - range.startMs > range.durationMs / 2,
-        listeners,
+        openLifetime,
       };
       position(range);
 
-      // Closing the Card, or opening it for another Item, aborts `listeners`, so a late answer
-      // is dropped rather than drawn into a Card it no longer belongs to.
-      const { signal } = listeners;
+      // Closing the Card, or opening it for another Item, aborts `openLifetime`, so a late
+      // answer is dropped rather than drawn into a Card it no longer belongs to.
       function renderDetails(itemDetails: CardItemDetails): void {
         if (signal.aborted) return;
         content.replaceChildren(render({ item, itemDetails }));
       }
-      loadItemDetails(item.id, signal).then(
-        (details) => renderDetails({ status: "loaded", details }),
-        (error: unknown) => renderDetails({ status: "failed", error }),
-      );
+      // A `loadItemDetails` that throws rather than rejecting shows as a failed load, and so
+      // does a renderer that throws while drawing the loaded Item Details. Should it throw
+      // while drawing the failed state too, the Card is left without content rather than
+      // showing the loading note for good.
+      new Promise<ItemDetails>((resolve) => resolve(loadItemDetails(item.id, signal)))
+        .then((details) => renderDetails({ status: "loaded", details }))
+        .catch((error: unknown) => renderDetails({ status: "failed", error }))
+        .catch(() => content.replaceChildren());
     },
     close,
     position,

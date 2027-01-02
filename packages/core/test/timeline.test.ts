@@ -1908,7 +1908,45 @@ describe("Cards", () => {
       await settle();
 
       expect(received).toEqual([{ status: "loading" }, { status: "failed", error }]);
-      expect(openCard().textContent).toBe("×Host card failed");
+      expect(openCard().textContent).toContain("Host card failed");
+      expect(openCard().textContent).not.toContain("Host card loading");
+    });
+
+    it("is called with a failed state when it throws while drawing the arrived Item Details", async () => {
+      const received: CardRenderInput["itemDetails"][] = [];
+      const error = new Error("host bug");
+      const fake = await mountWithItems([spitfire], {
+        renderCard: ({ itemDetails }) => {
+          received.push(itemDetails);
+          if (itemDetails.status === "loaded") throw error;
+          return document.createTextNode(`Host card ${itemDetails.status}`);
+        },
+      });
+      click(renderedItem("spitfire"));
+
+      fake.detailsRequests[0]?.respond({ longDescription: "the long story", images: [] });
+      await settle();
+
+      expect(received.map(({ status }) => status)).toEqual(["loading", "loaded", "failed"]);
+      expect(received.at(-1)).toEqual({ status: "failed", error });
+      expect(openCard().textContent).toContain("Host card failed");
+      expect(openCard().textContent).not.toContain("Host card loading");
+    });
+
+    it("leaves no loading content when it throws while drawing the failed state too", async () => {
+      // Vitest fails the test if the renderer's error goes unhandled.
+      const fake = await mountWithItems([spitfire], {
+        renderCard: ({ itemDetails }) => {
+          if (itemDetails.status !== "loading") throw new Error("host bug");
+          return document.createTextNode("Host card loading");
+        },
+      });
+      click(renderedItem("spitfire"));
+
+      fake.detailsRequests[0]?.respond({ longDescription: "the long story", images: [] });
+      await settle();
+
+      expect(openCard().textContent).not.toContain("Host card loading");
     });
   });
 
@@ -1974,6 +2012,20 @@ describe("Cards", () => {
       );
     });
 
+    it("shows that the Item Details could not be loaded when the Data Source throws instead of rejecting", async () => {
+      const fake = await mountWithItems([spitfire]);
+      fake.dataSource.loadItemDetails = () => {
+        throw new Error("not a promise");
+      };
+
+      click(renderedItem("spitfire"));
+      await settle();
+
+      const card = openCard();
+      expect(card.querySelector(".chronographia-card-details-failed")).not.toBeNull();
+      expect(card.querySelector("[aria-busy]")).toBeNull();
+    });
+
     it("ignores Item Details that arrive after their Card has closed", async () => {
       const fake = await mountWithItems([spitfire]);
       click(renderedItem("spitfire"));
@@ -2036,6 +2088,24 @@ describe("Cards", () => {
         "spitfire",
         "spitfire",
       ]);
+    });
+
+    it("opens the Card afresh, asking again, when its Item is clicked while it is open", async () => {
+      const fake = await mountWithItems([spitfire]);
+      click(renderedItem("spitfire"));
+      const first = openCard();
+
+      click(renderedItem("spitfire"));
+
+      expect(cards()).toHaveLength(1);
+      expect(openCard()).not.toBe(first);
+      expect(openCard().dataset.itemId).toBe("spitfire");
+      expect(fake.detailsRequests.map(({ request }) => request.itemId)).toEqual([
+        "spitfire",
+        "spitfire",
+      ]);
+      expect(fake.detailsRequests[0]?.request.signal.aborted).toBe(true);
+      expect(fake.detailsRequests[1]?.request.signal.aborted).toBe(false);
     });
 
     it("aborts a pending request for Item Details when the Timeline is destroyed", async () => {
