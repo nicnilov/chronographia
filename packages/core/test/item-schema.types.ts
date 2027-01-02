@@ -1,6 +1,6 @@
 // Type-level checks, run by `pnpm typecheck` rather than by Vitest: each `@ts-expect-error` fails
 // the typecheck if the line below it stops being an error. They check the rules of ADR-0004 and
-// ADR-0005: the Item schema is strict, so `root` is always written out, and a host's own keys live
+// ADR-0005: the Item schema is strict, so `root` and `tags` are always written out, and a host's own keys live
 // under `data`, typed by the host.
 import { createTimeline, type DataSource, type Item } from "@chronographia/core";
 
@@ -10,6 +10,7 @@ const fields = {
   imageUrl: "",
   description: "",
   milestones: { "first-flight": { date: "1955-02-14" } },
+  tags: {},
 };
 
 export const lineageRoot: Item = { ...fields, root: true };
@@ -50,6 +51,17 @@ export const besideLibraryKeys: Item<string, Aircraft> = {
   // @ts-expect-error A host key goes under `data`, not beside the library's keys.
   slug: "mig-21",
 };
+
+// @ts-expect-error `tags` is required, as `{}` on an Item with none.
+export const tagsLeftOut: Item = { ...lineageRoot, tags: undefined };
+
+export const severalValues: Item = {
+  ...lineageRoot,
+  tags: { manufacturer: ["Aérospatiale", "BAC"], role: ["civil"] },
+};
+
+// @ts-expect-error A Tag key's values are a list of strings, even when there is one value.
+export const singleValue: Item = { ...lineageRoot, tags: { manufacturer: "Supermarine" } };
 
 // Without a declared `data` type, the host's keys are unknown until the host checks them.
 // @ts-expect-error `data` is `unknown` by default.

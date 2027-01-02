@@ -6,10 +6,11 @@ export type { CardRenderer, CardRenderInput } from "./card.ts";
 export type { ZoomBounds } from "./visible-range.ts";
 export type {
   DataSource,
+  Section,
   ThreadRequest,
   ThreadSelection,
   ThreadWindow,
   TimeRange,
 } from "./data-source.ts";
 export { placementTime } from "./placement.ts";
-export type { HistoricalDate, Item, Milestones } from "./item.ts";
+export type { HistoricalDate, Item, Milestones, Tags } from "./item.ts";

@@ -11,7 +11,7 @@ import {
 const milestoneKinds = ["development-start", "first-flight", "service-entry"] as const;
 type Kind = (typeof milestoneKinds)[number];
 
-const fields = { id: "x", title: "X", imageUrl: "", description: "", root: true };
+const fields = { id: "x", title: "X", imageUrl: "", description: "", root: true, tags: {} };
 
 export const placedByAnyDeclaredKind: Item<Kind>[] = [
   { ...fields, milestones: { "development-start": { date: "1953-01-01" } } },
