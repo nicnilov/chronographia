@@ -86,6 +86,8 @@ interface Unit {
   readonly minSpacingMs: number;
   /** The longest label, in characters, given how long the stretch's year labels are. */
   longestLabelChars(yearLabelChars: number): number;
+  /** A label of the widest shape the unit can produce, for measuring its rendered width. */
+  labelSample(yearLabelChars: number): string;
   /** When the unit containing `timeMs` starts. */
   startOf(timeMs: number): number;
   /** When the unit after the one starting at `unitStartMs` starts. */
@@ -104,6 +106,7 @@ function yearUnit(years: number): Unit {
   return {
     minSpacingMs: years * 365 * dayMs,
     longestLabelChars: (yearLabelChars) => yearLabelChars,
+    labelSample: (yearLabelChars) => "8".repeat(yearLabelChars),
     startOf: (timeMs) => startOfYear(Math.floor(calendarDateAt(timeMs).year / years) * years),
     next: (unitStartMs) => startOfYear(calendarDateAt(unitStartMs).year + years),
     label: (unitStartMs) => String(calendarDateAt(unitStartMs).year),
@@ -121,10 +124,12 @@ function monthUnit(
   months: MonthsInStep,
   longestLabelChars: (yearLabelChars: number) => number,
   label: (unitStartMs: number) => string,
+  labelSample: (yearLabelChars: number) => string,
 ): Unit {
   return {
     minSpacingMs: minDaysInMonths[months] * dayMs,
     longestLabelChars,
+    labelSample,
     startOf(timeMs) {
       const { year, monthIndex } = calendarDateAt(timeMs);
       return startOfDay(year, Math.floor(monthIndex / months) * months, 1);
@@ -143,10 +148,12 @@ function fixedUnit(
   lengthMs: number,
   longestLabelChars: (yearLabelChars: number) => number,
   label: (unitStartMs: number) => string,
+  labelSample: (yearLabelChars: number) => string,
 ): Unit {
   return {
     minSpacingMs: lengthMs,
     longestLabelChars,
+    labelSample,
     startOf: (timeMs) => Math.floor(timeMs / lengthMs) * lengthMs,
     next: (unitStartMs) => unitStartMs + lengthMs,
     label,
@@ -162,14 +169,21 @@ const months = monthUnit(
     const { year, monthIndex } = calendarDateAt(unitStartMs);
     return `${monthNames[monthIndex]} ${year}`;
   },
+  (yearLabelChars) => `Sep ${"8".repeat(yearLabelChars)}`,
 );
 // "14 Feb 1955"
-const days = fixedUnit(dayMs, (yearLabelChars) => 7 + yearLabelChars, dayLabel);
+const days = fixedUnit(
+  dayMs,
+  (yearLabelChars) => 7 + yearLabelChars,
+  dayLabel,
+  (yearLabelChars) => `88 Sep ${"8".repeat(yearLabelChars)}`,
+);
 // "14 Feb 1955 08:30:05"
 const seconds = fixedUnit(
   secondMs,
   (yearLabelChars) => 16 + yearLabelChars,
   (unitStartMs) => `${dayLabel(unitStartMs)} ${clockLabel(unitStartMs, true)}`,
+  (yearLabelChars) => `88 Sep ${"8".repeat(yearLabelChars)} 88:88:88`,
 );
 
 /** A step of a whole number of milliseconds that divides a day, so ticks align with days. */
@@ -178,8 +192,17 @@ function fixedStep(
   labelChars: number,
   label: (timeMs: number) => string,
   major: Unit,
+  sample: string,
 ): Step {
-  return { ...fixedUnit(stepMs, () => labelChars, label), major };
+  return {
+    ...fixedUnit(
+      stepMs,
+      () => labelChars,
+      label,
+      () => sample,
+    ),
+    major,
+  };
 }
 
 /** How many days a month can have: those of a common year, and 29 for a leap February. */
@@ -209,6 +232,7 @@ function dayStep(daysInStep: number): Step {
     minSpacingMs: minSpacingDays * dayMs,
     // "14"
     longestLabelChars: () => 2,
+    labelSample: () => "88",
     startOf(timeMs) {
       const { year, monthIndex, day } = calendarDateAt(timeMs);
       const markedDay = 1 + Math.floor((day - 1) / daysInStep) * daysInStep;
@@ -233,6 +257,7 @@ function monthStep(monthsInStep: MonthsInStep): Step {
       monthsInStep,
       () => 3,
       (unitStartMs) => monthNames[calendarDateAt(unitStartMs).monthIndex] ?? "",
+      () => "Sep",
     ),
     major: years,
   };
@@ -246,12 +271,14 @@ const minuteLabel = (timeMs: number) => clockLabel(timeMs, false);
 /** The steps finer than a year, from the finest. */
 const stepsFinerThanAYear: readonly Step[] = [
   // ".250"
-  ...[1, 2, 5, 10, 20, 50, 100, 200, 500].map((ms) => fixedStep(ms, 4, millisecondLabel, seconds)),
+  ...[1, 2, 5, 10, 20, 50, 100, 200, 500].map((ms) =>
+    fixedStep(ms, 4, millisecondLabel, seconds, ".888"),
+  ),
   // "08:30:05"
-  ...[1, 2, 5, 10, 15, 30].map((s) => fixedStep(s * secondMs, 8, secondLabel, days)),
+  ...[1, 2, 5, 10, 15, 30].map((s) => fixedStep(s * secondMs, 8, secondLabel, days, "88:88:88")),
   // "08:30"
-  ...[1, 2, 5, 10, 15, 30].map((m) => fixedStep(m * minuteMs, 5, minuteLabel, days)),
-  ...[1, 2, 3, 6, 12].map((h) => fixedStep(h * hourMs, 5, minuteLabel, days)),
+  ...[1, 2, 5, 10, 15, 30].map((m) => fixedStep(m * minuteMs, 5, minuteLabel, days, "88:88")),
+  ...[1, 2, 3, 6, 12].map((h) => fixedStep(h * hourMs, 5, minuteLabel, days, "88:88")),
   ...[1, 2, 5, 10].map(dayStep),
   ...([1, 2, 3, 6] as const).map(monthStep),
 ];
@@ -310,7 +337,12 @@ export function calendarTicks(
     String(calendarDateAt(startMs).year).length,
     String(calendarDateAt(endMs).year).length,
   );
-  const fits = (unit: Unit) => labelsFit(unit.minSpacingMs, unit.longestLabelChars(yearLabelChars));
+  const fits = (unit: Unit) =>
+    labelsFit(
+      unit.minSpacingMs,
+      unit.longestLabelChars(yearLabelChars),
+      unit.labelSample(yearLabelChars),
+    );
   for (const step of steps()) {
     const { major } = step;
     if (!fits(step) || (major && !fits(major))) continue;

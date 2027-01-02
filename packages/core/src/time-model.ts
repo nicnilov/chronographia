@@ -38,8 +38,17 @@ export interface AxisTicks {
 /**
  * Whether labels up to `longestLabelChars` characters long stay readable on ticks that are at
  * least `spacingMs` apart. The axis answers it, as only the axis knows its width and font.
+ *
+ * `labelSample` is a label of the widest shape the unit can produce, so the axis can measure
+ * the real rendered width (font family, size, weight, style, letter-spacing and text
+ * transform) instead of estimating it from the character count. It is optional so a custom
+ * Time Model written against the two-argument form keeps working.
  */
-export type LabelsFit = (spacingMs: number, longestLabelChars: number) => boolean;
+export type LabelsFit = (
+  spacingMs: number,
+  longestLabelChars: number,
+  labelSample?: string,
+) => boolean;
 
 /**
  * How the Timeline reads dates and divides time into units. Items, layout and the visible

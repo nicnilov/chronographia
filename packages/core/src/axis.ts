@@ -27,15 +27,95 @@ export interface Axis {
 }
 
 /**
- * How wide a label's characters are taken to be, in em. Labels are mostly digits, which are
- * about 0.5 to 0.6 em wide in common fonts. Estimating from the character count lets each
- * candidate step be tried without creating and measuring its labels' text.
+ * How wide a label's characters are taken to be, in em, when no 2D canvas context is
+ * available to measure the real text. Labels are mostly digits, which are about 0.5 to 0.6 em
+ * wide in common fonts. Measuring with canvas `measureText` and the computed font avoids
+ * creating DOM text for each candidate step, and widths are cached per font and label.
  */
 const characterWidthEm = 0.6;
 /** The least space between one label's end and the next label's start, in em. */
 const labelGapEm = 1;
 /** The font size to assume when the axis's computed one cannot be read, in pixels. */
 const defaultFontSizePx = 16;
+
+/** One canvas per page, reused with each font the axis is rendered in. */
+let sharedCanvasContext: CanvasRenderingContext2D | null | undefined;
+let sharedCanvasFont = "";
+/** Measured widths, keyed by font, letter-spacing and text transform, then by label. */
+const labelWidthCache = new Map<string, Map<string, number>>();
+
+function canvasContext(): CanvasRenderingContext2D | null {
+  if (sharedCanvasContext === undefined) {
+    try {
+      sharedCanvasContext = document.createElement("canvas").getContext("2d");
+    } catch {
+      sharedCanvasContext = null;
+    }
+  }
+  return sharedCanvasContext;
+}
+
+/** Applies the CSS `text-transform` the host page gives the labels before measuring. */
+function transformLabel(label: string, transform: string): string {
+  switch (transform) {
+    case "uppercase":
+      return label.toUpperCase();
+    case "lowercase":
+      return label.toLowerCase();
+    case "capitalize":
+      return label.replace(
+        /(^|\s)(\p{L})/gu,
+        (_, space: string, letter: string) => space + letter.toUpperCase(),
+      );
+    default:
+      return label;
+  }
+}
+
+/**
+ * Returns a function that measures a label's rendered width in pixels for the element's
+ * computed font, letter-spacing and text-transform. Widths are cached per font and label, so
+ * trying several candidate steps costs no DOM work. Falls back to the em estimate when the
+ * canvas cannot measure text.
+ */
+function createLabelMeasurer(element: HTMLElement, fontSizePx: number): (label: string) => number {
+  const style = getComputedStyle(element);
+  const fontFamily = style.fontFamily || "sans-serif";
+  const fontStyle = style.fontStyle || "normal";
+  const fontVariant = style.fontVariant || "normal";
+  const fontWeight = style.fontWeight || "400";
+  const parsedLetterSpacing = Number.parseFloat(style.letterSpacing);
+  const letterSpacingPx = Number.isFinite(parsedLetterSpacing) ? parsedLetterSpacing : 0;
+  const textTransform = style.textTransform || "none";
+  const font = `${fontStyle} ${fontVariant} ${fontWeight} ${fontSizePx}px ${fontFamily}`;
+  const estimatedCharacterPx = characterWidthEm * fontSizePx;
+  const cacheKey = `${font}|${letterSpacingPx}|${textTransform}`;
+  const context = canvasContext();
+  return (label) => {
+    let widths = labelWidthCache.get(cacheKey);
+    if (!widths) {
+      widths = new Map();
+      labelWidthCache.set(cacheKey, widths);
+    }
+    const cached = widths.get(label);
+    if (cached !== undefined) return cached;
+    const text = transformLabel(label, textTransform);
+    let widthPx = Number.NaN;
+    if (context) {
+      if (sharedCanvasFont !== font) {
+        context.font = font;
+        sharedCanvasFont = font;
+      }
+      widthPx = context.measureText(text)?.width ?? Number.NaN;
+    }
+    if (!Number.isFinite(widthPx) || widthPx <= 0) widthPx = text.length * estimatedCharacterPx;
+    // Canvas ignores CSS letter-spacing, which adds space after each character.
+    widthPx += letterSpacingPx * text.length;
+    if (widths.size >= 4096) widths.clear();
+    widths.set(label, widthPx);
+    return widthPx;
+  };
+}
 
 /** A tick to draw: its label, and where it sits across the axis as a CSS length. */
 interface DrawnTick {
@@ -104,17 +184,16 @@ export function createAxis(timeModel: TimeModel): Axis {
         return;
       }
       const fontSizePx = Number.parseFloat(getComputedStyle(element).fontSize) || defaultFontSizePx;
-      const characterPx = characterWidthEm * fontSizePx;
       const gapPx = labelGapEm * fontSizePx;
       const pxPerMs = widthPx / range.durationMs;
-      const labelWidthPx = (label: string) => label.length * characterPx;
+      const labelWidthPx = createLabelMeasurer(element, fontSizePx);
 
       const { startMs, durationMs } = range;
       const { minor, major } = timeModel.ticksWithin(
         startMs,
         startMs + durationMs,
-        (spacingMs, longestLabelChars) =>
-          spacingMs * pxPerMs >= longestLabelChars * characterPx + gapPx,
+        (spacingMs, longestLabelChars, labelSample) =>
+          spacingMs * pxPerMs >= labelWidthPx(labelSample ?? "0".repeat(longestLabelChars)) + gapPx,
       );
 
       minorRow.show(minor.map(({ timeMs, label }) => ({ label, left: percentAt(range, timeMs) })));
