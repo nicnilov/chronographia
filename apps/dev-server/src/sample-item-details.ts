@@ -142,7 +142,11 @@ export const sampleItemDetails: Readonly<Record<string, ItemDetails>> = Object.f
   sampleItemDetailsToInsert.map(itemDetailsWithId),
 );
 
-/** The sample dataset together with its Item Details: what the dev server serves by default. */
+/**
+ * The sample dataset together with its Item Details: what the dev server serves by default. It is
+ * kept apart from `sample-dataset.ts` so parallel tickets can extend the sample dataset without
+ * conflicts.
+ */
 export const sampleDatasetWithItemDetails: Dataset<SampleMilestoneKind> = {
   ...sampleDataset,
   itemDetails: sampleItemDetails,

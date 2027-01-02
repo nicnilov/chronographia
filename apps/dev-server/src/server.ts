@@ -27,9 +27,10 @@ export interface DevServerOptions {
    */
   latencyMs?: number;
   /**
-   * The Items served, in dataset order, and the Relations between them, which Lineages are worked
-   * out from, and the Item Details of some of them. Defaults to the sample aviation dataset. It is served unchecked (ADR-0003) and as
-   * stored: `root` is never filled in per request (ADR-0004).
+   * The Items served, in dataset order, the Relations between them, which Lineages are worked
+   * out from, and the Item Details of some of them. Defaults to the sample aviation dataset. It
+   * is served unchecked (ADR-0003) and as stored: `root` is never filled in per request
+   * (ADR-0004).
    */
   dataset?: Dataset;
   /**
