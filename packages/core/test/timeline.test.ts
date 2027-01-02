@@ -2662,7 +2662,7 @@ describe("Sections", () => {
     milestones: { "first-flight": { date: "1935-05-29" } },
     tags: { manufacturer: ["Messerschmitt"], role: ["military"] },
   });
-  const supermarineSpitfire = item({
+  const spitfire = item({
     id: "spitfire",
     milestones: { "first-flight": { date: "1936-03-05" } },
     tags: { manufacturer: ["Supermarine"], role: ["military"] },
@@ -2699,7 +2699,7 @@ describe("Sections", () => {
     mount(fake.dataSource, { groupBy: "manufacturer" });
 
     fake.lastRequest().respond({
-      items: [supermarineSpitfire, bf109, hurricane],
+      items: [spitfire, bf109, hurricane],
       sections: [{ value: "Supermarine" }, { value: "Hawker" }, { value: "Messerschmitt" }],
     });
     await settle();
@@ -2716,7 +2716,7 @@ describe("Sections", () => {
     mount(fake.dataSource, { groupBy: "manufacturer" });
 
     fake.lastRequest().respond({
-      items: [supermarineSpitfire],
+      items: [spitfire],
       sections: [{ value: "Mikoyan-Gurevich" }, { value: "Supermarine" }],
     });
     await settle();
@@ -2733,7 +2733,6 @@ describe("Sections", () => {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
       new DOMRect(0, 0, widthPx, 400),
     );
-    const sectionList = [{ value: "Supermarine" }, { value: "Mikoyan-Gurevich" }];
     const mig21 = item({
       id: "mig-21",
       milestones: { "first-flight": { date: "1955-02-14" } },
@@ -2741,28 +2740,83 @@ describe("Sections", () => {
     });
     const fake = scriptedDataSource();
     mount(fake.dataSource, { groupBy: "manufacturer" });
-    fake.lastRequest().respond({ items: [supermarineSpitfire], sections: sectionList });
+    fake.lastRequest().respond({
+      items: [spitfire],
+      sections: [{ value: "Supermarine" }, { value: "Mikoyan-Gurevich" }],
+    });
     await settle();
     const drawnSections = sections();
 
-    // Drags left across the whole width, panning 20 years later, to 1950-1970.
+    /** Drags left across the whole width, panning 20 years later, and answers every request. */
+    async function panLaterAnswering(sectionList: readonly { value: string }[]) {
+      const answered = fake.requests.length;
+      const thread = container.querySelector(".chronographia-thread");
+      thread?.dispatchEvent(pointer("pointerdown", widthPx));
+      thread?.dispatchEvent(pointer("pointermove", 0));
+      thread?.dispatchEvent(pointer("pointerup", 0));
+      const pending = fake.requests.slice(answered);
+      expect(pending).not.toEqual([]);
+      for (const each of pending) {
+        const { start, end } = each.request.window;
+        const inWindow = start <= new Date("1955-02-14") && new Date("1955-02-14") < end;
+        each.respond({ items: inWindow ? [mig21] : [], sections: sectionList });
+      }
+      await settle();
+    }
+
+    /** Asserts the very same Section elements are drawn as before panning. */
+    function expectSectionsUnchanged() {
+      const drawnNow = sections();
+      expect(drawnNow).toHaveLength(drawnSections.length);
+      drawnNow.forEach((section, index) => {
+        expect(section).toBe(drawnSections[index]);
+      });
+    }
+
+    // To 1950-1970, answered with a longer list than the first.
+    await panLaterAnswering([
+      { value: "Supermarine" },
+      { value: "Mikoyan-Gurevich" },
+      { value: "Tupolev" },
+    ]);
+    expectSectionsUnchanged();
+    expect(sectionContents()).toEqual([
+      { label: "Supermarine", itemIds: ["spitfire"] },
+      { label: "Mikoyan-Gurevich", itemIds: ["mig-21"] },
+    ]);
+
+    // To 1970-1990, answered with a shorter list than the first.
+    await panLaterAnswering([{ value: "Mikoyan-Gurevich" }]);
+    expectSectionsUnchanged();
+  });
+
+  it("shows the Sections of the first non-empty Section list, after an empty one", async () => {
+    // Laid out at 730.5 px, so dragging across the whole width pans by the whole range.
+    const widthPx = 730.5;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, widthPx, 400),
+    );
+    const fake = scriptedDataSource();
+    mount(fake.dataSource, { groupBy: "manufacturer" });
+    fake.lastRequest().respond({ items: [], sections: [] });
+    await settle();
+    expect(sections()).toEqual([]);
+
     const thread = container.querySelector(".chronographia-thread");
     thread?.dispatchEvent(pointer("pointerdown", widthPx));
     thread?.dispatchEvent(pointer("pointermove", 0));
     thread?.dispatchEvent(pointer("pointerup", 0));
-    expect(sections()).toEqual(drawnSections);
-
     for (const pending of fake.requests.slice(1)) {
-      const { start, end } = pending.request.window;
-      const inWindow = start <= new Date("1955-02-14") && new Date("1955-02-14") < end;
-      pending.respond({ items: inWindow ? [mig21] : [], sections: sectionList });
+      pending.respond({
+        items: [spitfire],
+        sections: [{ value: "Supermarine" }, { value: "Hawker" }],
+      });
     }
     await settle();
 
-    expect(sections()).toEqual(drawnSections);
     expect(sectionContents()).toEqual([
       { label: "Supermarine", itemIds: ["spitfire"] },
-      { label: "Mikoyan-Gurevich", itemIds: ["mig-21"] },
+      { label: "Hawker", itemIds: [] },
     ]);
   });
 
@@ -2771,7 +2825,7 @@ describe("Sections", () => {
     mount(fake.dataSource);
 
     expect(fake.lastRequest().request.groupBy).toBeUndefined();
-    fake.lastRequest().respond({ items: [supermarineSpitfire, bf109] });
+    fake.lastRequest().respond({ items: [spitfire, bf109] });
     await settle();
 
     expect(sections()).toEqual([]);
@@ -2794,7 +2848,7 @@ describe("Sections", () => {
     mount(fake.dataSource, { groupBy: "manufacturer" });
 
     fake.lastRequest().respond({
-      items: [supermarineSpitfire, hurricane],
+      items: [spitfire, hurricane],
       sections: [{ value: "Supermarine" }, { value: "Hawker" }],
     });
     await settle();
@@ -2806,7 +2860,7 @@ describe("Sections", () => {
     const fake = scriptedDataSource();
     mount(fake.dataSource, { groupBy: "manufacturer" });
     fake.lastRequest().respond({
-      items: [supermarineSpitfire, hurricane],
+      items: [spitfire, hurricane],
       sections: [{ value: "Supermarine" }, { value: "Hawker" }],
     });
     await settle();

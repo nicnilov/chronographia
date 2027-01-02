@@ -1,7 +1,6 @@
 import type { Section } from "./data-source.ts";
 import type { Item } from "./item.ts";
 import { createThreadBand, type ThreadBand } from "./placement.ts";
-import type { Stacking } from "./stacking.ts";
 import type { TimeModel } from "./time-model.ts";
 import type { VisibleRange } from "./visible-range.ts";
 
@@ -14,13 +13,15 @@ export interface SectionedThread<Kind extends string = string, Data = unknown>
   extends ThreadBand<Kind, Data> {
   /**
    * Divides the Thread into these Sections, each drawn even while it has no Items. Every window
-   * response repeats the Thread's Section list, so only the first list is taken: later ones are
-   * the same, and the Sections never change as the viewer pans.
+   * response carries the Thread's whole Section list, which panning doesn't change, so only the
+   * first non-empty list is taken and the Sections don't change while the viewer pans. An empty
+   * list is passed over, so a response without Sections doesn't leave the Thread without them.
+   * A Filter change will have to replace the Sections (a later ticket).
    */
   showSections(sections: readonly Section[]): void;
 }
 
-/** A Section as drawn: its element, and the band its Items are stacked in. */
+/** A Section as drawn: its value, and the band its Items are stacked in. */
 interface DrawnSection<Kind extends string, Data> {
   readonly value: string;
   readonly band: ThreadBand<Kind, Data>;
@@ -35,7 +36,6 @@ export function createSectionedThread<Kind extends string, Data>(
   groupBy: string,
   milestoneKinds: readonly Kind[],
   timeModel: TimeModel,
-  stacking?: Stacking,
 ): SectionedThread<Kind, Data> {
   const element = document.createElement("div");
   element.className = "chronographia-thread";
@@ -52,7 +52,7 @@ export function createSectionedThread<Kind extends string, Data>(
     label.className = "chronographia-section-label";
     label.textContent = section.value;
 
-    const band = createThreadBand<Kind, Data>(milestoneKinds, timeModel, stacking);
+    const band = createThreadBand<Kind, Data>(milestoneKinds, timeModel);
     // The band is the Section's, not a Thread of its own.
     band.element.className = "chronographia-section-items";
 
@@ -76,7 +76,7 @@ export function createSectionedThread<Kind extends string, Data>(
   return {
     element,
     showSections(sections) {
-      if (drawnSections !== undefined) return;
+      if (drawnSections !== undefined || sections.length === 0) return;
       drawnSections = sections.map(drawSection);
     },
     addItems(items: readonly Item<Kind, Data>[], range: VisibleRange) {
